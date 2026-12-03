@@ -24,3 +24,32 @@ The solver excites each 50 Ω port in turn, calculates incident and reflected wa
 The time-domain file is a 5 GHz band-limited view at the port reference planes. The integral of the excess reflected step is `(L / Z₀ − Z₀ C) / 2`. The integral of the transmitted step deficit is `(L / Z₀ + Z₀ C) / 2`. Both are moments of the same scattering data and the bandwidth limits spatial resolution.
 
 Repeat the coupon and straight reference with a smaller `--mesh-mm` and compare the excess terms in `summary.json`. Use the same reference and DUT mesh settings. Changing `--duration-ns` or `--boundary-pad-mm` separately checks whether truncation or the absorbing boundary affects the fitted values.
+
+## Coupon results
+
+These results use a 0.023 mm via mesh, a 0.50 ns coupon capture, and a 0.35 ns straight-trace capture. The total model capacitance includes the two landing pads.
+
+| Opening | openEMS excess L / C | Main L / C | #191 L / C |
+| --- | ---: | ---: | ---: |
+| 0.30 mm | 0.662 nH / 193.9 fF | 1.257 nH / 228.3 fF | 1.257 nH / 309.4 fF |
+| 0.60 mm | 0.726 nH / 123.0 fF | 1.199 nH / 225.1 fF | 1.199 nH / 166.1 fF |
+
+```text
+Excess capacitance                  one block ≈ 20 fF
+0.30 mm  openEMS  ██████████        193.9 fF
+         main     ███████████       228.3 fF
+         #191     ███████████████   309.4 fF
+0.60 mm  openEMS  ██████            123.0 fF
+         main     ███████████       225.1 fF
+         #191     ████████          166.1 fF
+```
+
+The reflected and transmitted step integrals are 1.94 ps and 11.66 ps at 0.30 mm, and 4.38 ps and 10.54 ps at 0.60 mm. They can be regenerated with the commands above.
+
+To reproduce shared-return coupling, export the separate synthetic pair coupon and run the four-port extraction. The pair is symmetric between its two sides, so the two independent excitations determine the remaining columns by symmetry.
+
+```bash
+bun scripts/openems-via/coupon.tsx 0.54 "$output/pair.json" pair
+python scripts/openems-via/solve.py "$output/pair.json" "$output/run-pair" \
+  --mesh-mm 0.023 --duration-ns 0.36
+```

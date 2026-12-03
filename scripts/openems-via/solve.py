@@ -134,7 +134,8 @@ def run(model, step_mm, workdir, threads, boundary_pad_mm, duration_ns, reuse_fi
     incident = np.empty((len(FREQUENCIES), count, count), dtype=complex)
     reflected = np.empty_like(incident)
     original_dir = Path.cwd()
-    for excited in range(count):
+    measured = count // 2 if model.get("mirror_ends") else count
+    for excited in range(measured):
         fdtd, csx, ports = setup(model, step_mm, excited, boundary_pad_mm, duration_ns)
         path = workdir / f"port-{excited + 1}"
         path.mkdir(parents=True, exist_ok=True)
@@ -152,6 +153,11 @@ def run(model, step_mm, workdir, threads, boundary_pad_mm, duration_ns, reuse_fi
             port.CalcPort(str(path), FREQUENCIES, ref_impedance=PORT_OHMS)
             incident[:, i, excited] = port.uf_inc
             reflected[:, i, excited] = port.uf_ref
+    if measured < count:
+        # Reflection through the board center and across the coupon's y axis
+        # swaps the port blocks without changing this synthetic geometry.
+        incident[:, :, measured:] = np.roll(incident[:, :, :measured], measured, axis=1)
+        reflected[:, :, measured:] = np.roll(reflected[:, :, :measured], measured, axis=1)
     return np.swapaxes(
         np.linalg.solve(np.swapaxes(incident, 1, 2), np.swapaxes(reflected, 1, 2)),
         1, 2,
@@ -200,6 +206,7 @@ def reference_model(model, lead_length_mm):
         ],
         "vias": [],
         "ports": ports,
+        "mirror_ends": True,
     }
 
 
@@ -238,14 +245,20 @@ def main():
     reference_group = parser.add_mutually_exclusive_group()
     reference_group.add_argument("--make-reference-mm", type=float)
     reference_group.add_argument("--reference", type=Path, help="straight-trace scattering.npz")
+    parser.add_argument("--read", action="store_true", help="analyze scattering.npz already in workdir")
     args = parser.parse_args()
     model = json.loads(args.model.read_text())
     workdir = args.workdir.resolve()
     workdir.mkdir(parents=True, exist_ok=True)
     if args.make_reference_mm is not None:
         model = reference_model(model, args.make_reference_mm)
-    scattering = run(model, args.mesh_mm, workdir, args.threads, args.boundary_pad_mm, args.duration_ns, args.reuse_first)
-    np.savez(workdir / "scattering.npz", frequency_hz=FREQUENCIES, scattering=scattering)
+    if args.read:
+        with np.load(workdir / "scattering.npz") as data:
+            np.testing.assert_array_equal(data["frequency_hz"], FREQUENCIES)
+            scattering = data["scattering"]
+    else:
+        scattering = run(model, args.mesh_mm, workdir, args.threads, args.boundary_pad_mm, args.duration_ns, args.reuse_first)
+        np.savez(workdir / "scattering.npz", frequency_hz=FREQUENCIES, scattering=scattering)
     summary = {**extract(scattering), "mesh_mm": args.mesh_mm, "duration_ns": args.duration_ns}
     if args.reference:
         with np.load(args.reference) as trace:
