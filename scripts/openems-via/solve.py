@@ -185,25 +185,28 @@ def extract(scattering):
 
 
 def reference_model(model, lead_length_mm):
-    """Use a straight microstrip with the same total length as the two launches."""
-    if len(model["ports"]) != 2:
-        raise ValueError("The straight-trace reference supports a single conductor")
+    """Build equal-length parallel launches over the outer-layer reference plane."""
     plane = [[-9, -9], [9, -9], [9, 9], [-9, 9]]
-    # The outer board layers in this coupon stackup are mirror images.
-    width = model.get("trace_width_mm", 0.1)
-    half = lead_length_mm / 2
-    trace = [[-width / 2, -half - width / 2], [width / 2, -half - width / 2],
-             [width / 2, half + width / 2], [-width / 2, half + width / 2]]
+    half_width = model.get("trace_width_mm", 0.1) / 2
+    half_length = lead_length_mm / 2
+    count = len(model["ports"]) // 2
+    positions = [port["xy"][0] for port in model["ports"][:count]]
+    if count == 1:
+        positions = [0]
+    copper = [{"layer": "inner1", "polygon": [plane]}]
+    for x in positions:
+        left, right = x - half_width, x + half_width
+        lo, hi = -half_length - half_width, half_length + half_width
+        trace = [[left, lo], [right, lo], [right, hi], [left, hi]]
+        copper.append({"layer": "top", "polygon": [trace]})
     ports = [
-        {"xy": [0, y], "landing_xy": [0, 0], "signal": "top", "reference": "inner1"}
-        for y in [-half, half]
+        {"xy": [x, y], "landing_xy": [x, 0], "signal": "top", "reference": "inner1"}
+        for y in [-half_length, half_length]
+        for x in positions
     ]
     return {
         **model,
-        "copper": [
-            {"layer": "inner1", "polygon": [plane]},
-            {"layer": "top", "polygon": [trace]},
-        ],
+        "copper": copper,
         "vias": [],
         "ports": ports,
         "mirror_ends": True,

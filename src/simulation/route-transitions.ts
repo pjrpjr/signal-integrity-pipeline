@@ -20,6 +20,11 @@ import { type Matrix, validateMatrix } from "../extraction"
 import { hypotenuse, type Snapshot } from "../kernel"
 import type { RouteEndpoint } from "./channel-network-assembly"
 import { spanAntipad, viaPlaneAntipads } from "./via-antipads"
+import {
+  calibrateVia,
+  coupleOpenEmsVias,
+  type ViaCouplingCandidate,
+} from "./via-openems"
 
 /** Vacuum permittivity in farads per metre. */
 const VACUUM_PERMITTIVITY = 8.8541878128e-12
@@ -279,24 +284,34 @@ export function routeTransitions({
   groundPort: SourcePortId | SourceNetId
 }): RouteTransitions {
   const output: RouteTransitions = { lines: [], records: [], warnings: [] }
+  const couplingCandidates: ViaCouplingCandidate[] = []
   const layers = geometry.stackup.copperLayers
   const db = cju([...circuit])
   const connectivity = getSourcePortConnectivityMapFromCircuitJson(db.toArray())
   const ground = sourceNetMembers({ connectivity, memberId: groundPort })
-  const sources = db.source_trace.list()
+  const traces = db.pcb_trace.list()
+  const traceSources = new Map(
+    traces.map((trace) => [trace.pcb_trace_id, trace.source_trace_id]),
+  )
+  const groundSources = new Set(
+    db.source_trace
+      .list()
+      .filter((source) =>
+        [
+          ...source.connected_source_port_ids,
+          ...(source.connected_source_net_ids ?? []),
+        ].some((id) => ground.has(id)),
+      )
+      .map((source) => source.source_trace_id),
+  )
   const vias = db.pcb_via.list()
   const groundVias = vias.filter((via) => {
     if (via.source_net_id && ground.has(via.source_net_id)) return true
-    return sources.some((source) => {
-      if (source.source_trace_id !== via.source_trace_id) return false
-      const ids = [
-        ...source.connected_source_port_ids,
-        ...(source.connected_source_net_ids ?? []),
-      ]
-      return ids.some((id) => ground.has(id))
-    })
+    let sourceId = via.source_trace_id
+    if (!sourceId && via.pcb_trace_id)
+      sourceId = traceSources.get(via.pcb_trace_id)
+    return sourceId !== undefined && groundSources.has(sourceId)
   })
-  const traces = db.pcb_trace.list()
   for (const trace of traces) {
     const traceId = trace.pcb_trace_id
     if (
@@ -353,8 +368,8 @@ export function routeTransitions({
       const clearance = { planes, diameterMm: diameter, assumedMm }
       const antipad = spanAntipad({ ...clearance, lowMm: lo, highMm: hi })
       const er = geometry.stackup.relativePermittivity!
-      const inductanceH = barrelInductance({ height: h, diameter })
-      const capacitanceF = barrelCapacitance({
+      let inductanceH = barrelInductance({ height: h, diameter })
+      let capacitanceF = barrelCapacitance({
         height: h,
         diameter,
         antipad,
@@ -430,6 +445,35 @@ export function routeTransitions({
           heightDifference *
           log(1 + (2 * distance) / hole)
       }
+      let inductorNodes = `${tag}r ${b}`
+      let calibrated = false
+      if (nearest) {
+        const field = calibrateVia({
+          stackup: geometry.stackup,
+          via: physical,
+          stitch: nearest,
+          distanceMm: distance,
+          antipadMm: antipad,
+          fromLayer: via.from_layer,
+          toLayer: via.to_layer,
+          references,
+          ground,
+        })
+        if (field) {
+          calibrated = true
+          inductanceH = field.seriesH - returnInductanceH
+          capacitanceF = field.barrelF
+          if (via.from_layer === "bottom") inductorNodes = `${b} ${tag}r`
+          couplingCandidates.push({
+            tag,
+            via: physical,
+            stitch: nearest.pcb_via_id,
+            distanceMm: distance,
+            returnH: returnInductanceH,
+            seriesH: field.seriesH,
+          })
+        }
+      }
       const annulus = diameter ** 2 - physical.hole_diameter ** 2
       const resistance =
         h /
@@ -437,7 +481,7 @@ export function routeTransitions({
         ((COPPER_CONDUCTIVITY * Math.PI * annulus) / ANNULUS_AREA_DIVISOR)
       output.lines.push(
         `R${tag} ${a} ${tag}r ${resistance}`,
-        `L${tag} ${tag}r ${b} ${inductanceH + returnInductanceH}`,
+        `L${tag} ${inductorNodes} ${inductanceH + returnInductanceH}`,
         `C${tag}a ${a} 0 ${capacitanceF / 2 + padCapacitanceF[0]}`,
         `C${tag}b ${b} 0 ${capacitanceF / 2 + padCapacitanceF[1]}`,
       )
@@ -480,6 +524,7 @@ export function routeTransitions({
         padCapacitanceF,
       }
       if (planes.length) record.planeAntipads = planes
+      if (calibrated) record.calibration = "openEMS six-layer through via"
       output.records.push(record)
       if (!nearest && returnInductanceH) {
         const estimate = `return-loop estimate uses explicit ${GROUND_VIA_DISTANCE_MM} mm spreading distance`
@@ -544,11 +589,16 @@ export function routeTransitions({
       gapMm: gap,
     })
   }
+  const viaCouplings = coupleOpenEmsVias(couplingCandidates)
+  output.lines.push(...viaCouplings)
+  let couplingWarning =
+    "Via-to-via and via-to-trace mutual coupling is omitted; barrel models contain self L/C and a signal-referred return estimate."
+  if (viaCouplings.length) {
+    couplingWarning =
+      "OpenEMS-calibrated shared-return inductance couples supported via pairs. Via-to-trace mutual coupling is omitted."
+  }
   output.warnings.push(
-    [
-      "Via-to-via and via-to-trace mutual coupling is omitted;",
-      "barrel models contain self L/C and a signal-referred return estimate.",
-    ].join(" "),
+    couplingWarning,
     [
       "Via pads use connected-end annular parallel-plate capacitance;",
       "nonfunctional internal pads are unspecified and omitted. Antipad edge fringing is not resolved.",

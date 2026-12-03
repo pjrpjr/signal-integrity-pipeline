@@ -2,7 +2,10 @@ import assert from "node:assert/strict"
 import { cju } from "@tscircuit/circuit-json-util"
 import { type CircuitJson, extractCopperGeometry } from "../../src/board"
 import { routeTransitions } from "../../src/simulation"
-import { barrelCapacitance } from "../../src/simulation/route-transitions"
+import {
+  barrelCapacitance,
+  barrelInductance,
+} from "../../src/simulation/route-transitions"
 import {
   CopperTrace,
   getCopperGeometryExtractionInput,
@@ -18,15 +21,21 @@ const PORT_MM = 0.42
 const TRACE_WIDTH_MM = 0.1
 
 /** Render a six-layer via with ground planes and one return stitch. */
-async function coupon({
+export async function renderOpenEmsViaCoupon({
   antipadMm,
-  positions,
-  stitchMm,
+  pair = false,
+  routedStitch = false,
 }: {
   antipadMm: number
-  positions: number[]
-  stitchMm: number
+  pair?: boolean
+  routedStitch?: boolean
 }): Promise<CircuitJson> {
+  const positions = [0]
+  let stitchMm = STITCH_MM
+  if (pair) {
+    positions.push(PAIR_PITCH_MM)
+    stitchMm = PAIR_STITCH_MM
+  }
   const names = ["SIGNAL", "AGGRESSOR"]
   return renderCoreBoard({
     tree: (
@@ -61,16 +70,33 @@ async function coupon({
             ]}
           />
         ))}
-        <via
-          name="return"
-          pcbX={stitchMm}
-          pcbY={0}
-          fromLayer="top"
-          toLayer="bottom"
-          outerDiameter={PAD_MM}
-          holeDiameter={DRILL_MM}
-          connectsTo="net.GND"
-        />
+        {routedStitch ? (
+          <CopperTrace
+            name="return"
+            net="net.GND"
+            startX={stitchMm}
+            startY={-1}
+            endX={stitchMm}
+            endY={1}
+            endLayer="bottom"
+            width={TRACE_WIDTH_MM}
+            points={[
+              { x: 0, y: 1 },
+              { x: 0, y: 1, via: true, toLayer: "bottom" },
+            ]}
+          />
+        ) : (
+          <via
+            name="return"
+            pcbX={stitchMm}
+            pcbY={0}
+            fromLayer="top"
+            toLayer="bottom"
+            outerDiameter={PAD_MM}
+            holeDiameter={DRILL_MM}
+            connectsTo="net.GND"
+          />
+        )}
         {(["inner1", "inner4"] as const).map((layer) => (
           <copperpour
             key={layer}
@@ -102,7 +128,7 @@ async function writeCoupon({
     positions.push(PAIR_PITCH_MM)
     stitchMm = PAIR_STITCH_MM
   }
-  const circuit = await coupon({ antipadMm, positions, stitchMm })
+  const circuit = await renderOpenEmsViaCoupon({ antipadMm, pair })
   const db = cju([...circuit])
   const { copperScope } = getCopperGeometryExtractionInput({ circuit })
   const geometry = extractCopperGeometry({ circuit, copperScope })
@@ -139,8 +165,11 @@ async function writeCoupon({
   assert(relativePermittivity && viaPlatingMm)
   const spanMm = copperLayers.at(-1)!.zMinMm - copperLayers[0].zMinMm
   const padF = (viaModel.padCapacitanceF as number[]).reduce((a, b) => a + b, 0)
-  const inductanceH =
-    viaModel.inductanceH + (viaModel.returnInductanceH as number)
+  const diameter = dut.hole_diameter + 2 * viaPlatingMm
+  assert(typeof viaModel.antipadMm === "number")
+  const oldInductanceH =
+    barrelInductance({ height: spanMm, diameter }) +
+    (viaModel.returnInductanceH as number)
   const ports = [
     ...positions.map((x) => ({
       xy: [x, -PORT_MM],
@@ -177,7 +206,13 @@ async function writeCoupon({
   const legacyC = barrelCapacitance({
     height: spanMm,
     antipad: dut.outer_diameter + 0.2,
-    diameter: dut.hole_diameter + 2 * viaPlatingMm,
+    diameter,
+    er: relativePermittivity,
+  })
+  const antipadC = barrelCapacitance({
+    height: spanMm,
+    antipad: viaModel.antipadMm,
+    diameter,
     er: relativePermittivity,
   })
   await Bun.write(
@@ -185,18 +220,19 @@ async function writeCoupon({
     JSON.stringify({
       stackup,
       bounds: [-0.6, -0.7, stitchMm + 0.5, 0.7],
-      mirror_ends: pair,
+      mirror_ends: true,
       copper,
       vias,
       ports,
       pipeline: {
-        inductance_nh: inductanceH * 1e9,
+        inductance_nh: oldInductanceH * 1e9,
         main_ff: (legacyC + padF) * 1e15,
         return_nh: viaModels.map(
           (via) => (via.returnInductanceH as number) * 1e9,
         ),
         pad_ff: padF * 1e15,
-        antipad_ff: (viaModel.capacitanceF + padF) * 1e15,
+        antipad_ff: (antipadC + padF) * 1e15,
+        stamped_ff: (viaModel.capacitanceF + padF) * 1e15,
       },
     }),
   )

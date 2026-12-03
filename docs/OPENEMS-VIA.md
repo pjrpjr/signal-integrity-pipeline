@@ -53,3 +53,20 @@ bun scripts/openems-via/coupon.tsx 0.54 "$output/pair.json" pair
 python scripts/openems-via/solve.py "$output/pair.json" "$output/run-pair" \
   --mesh-mm 0.023 --duration-ns 0.36
 ```
+
+## Pipeline calibration
+
+The fine mesh used for the calibration was 0.016 mm with a 0.34 ns coupon capture and a 0.23 ns reference capture.
+
+| Opening | Excess L at 0.016 mm | Excess C at 0.016 mm | L change vs. 0.023 mm | C change vs. 0.023 mm |
+| --- | ---: | ---: | ---: | ---: |
+| 0.30 mm | 0.572 nH | 188.7 fF | −13.6% | −2.7% |
+| 0.60 mm | 0.640 nH | 122.1 fF | −11.8% | −0.7% |
+
+To regenerate the checked-in series and barrel values, run each coupon with the fine settings above and pass its exported model and de-embedded summary to `python scripts/openems-via/calibration.py`.
+
+At this resolution the capacitance is more stable than inductance. The L change sets the uncertainty of this correction and supports keeping the geometry gate narrow. The coupon reflected and transmitted step integrals at 0.016 mm are 1.12 ps and 10.58 ps for the smaller aperture, and 3.50 ps and 9.61 ps for the larger aperture.
+
+For the validated through-via geometry, the pipeline interpolates the two coupon excess values by aperture. It uses the field result for series L, with a logarithmic return-distance adjustment around the coupon's 0.65 mm stitch. For C it subtracts the coupon's calculated pad capacitance and adds the routed via's own pad term. This keeps the result consistent with the existing end pads in the SPICE model. Cases outside the calibration range use the analytic model.
+
+Two supported vias 0.7–0.9 mm apart can share a return stitch. The solver stamps one mutual-inductance element when each via has one eligible neighbor, using 66% of the smaller signal-referred return inductance. The small measured mutual capacitance is below the separation precision of the launches. The openEMS runner has no role in assembling or simulating a board at runtime.
