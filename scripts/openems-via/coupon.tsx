@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { cju } from "@tscircuit/circuit-json-util"
+import { Fragment } from "react"
 import { type CircuitJson, extractCopperGeometry } from "../../src/board"
 import { routeTransitions } from "../../src/simulation"
 import {
@@ -50,9 +51,8 @@ export async function renderOpenEmsViaCoupon({
         schematicDisabled
       >
         <net name="GND" isGroundNet />
-        {positions.map((x, index) => (
-          <net key={x} name={names[index]} />
-        ))}
+        <net name="SIGNAL" />
+        {pair && <net name="AGGRESSOR" />}
         {positions.map((x, index) => (
           <CopperTrace
             key={x}
@@ -98,14 +98,15 @@ export async function renderOpenEmsViaCoupon({
           />
         )}
         {(["inner1", "inner4"] as const).map((layer) => (
-          <copperpour
-            key={layer}
-            connectsTo="net.GND"
-            layer={layer}
-            clearance={(antipadMm - PAD_MM) / 2}
-            boardEdgeMargin={0.25}
-            unbroken
-          />
+          <Fragment key={layer}>
+            <copperpour
+              connectsTo="net.GND"
+              layer={layer}
+              clearance={(antipadMm - PAD_MM) / 2}
+              boardEdgeMargin={0.25}
+              unbroken
+            />
+          </Fragment>
         ))}
       </board>
     ),

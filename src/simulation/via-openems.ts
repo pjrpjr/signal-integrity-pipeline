@@ -27,7 +27,7 @@ const COUPON = {
 /** Physical return-loop inductance per mm per unit change of log distance. */
 const RETURN_INDUCTANCE_PER_MM = 0.2e-9
 /** Share of the smaller return term measured as mutual L for a common stitch. */
-const SHARED_RETURN_FRACTION = 0.66
+const SHARED_RETURN_FRACTION = 0.7
 /** Spacing that brackets the measured pair pitch, in mm. */
 const PAIR_PITCH_RANGE_MM = [0.7, 0.9] as const
 /** The paired coupons have longer shared-return paths than the single-via coupon. */

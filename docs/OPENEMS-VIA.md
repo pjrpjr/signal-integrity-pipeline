@@ -10,11 +10,11 @@ bun scripts/openems-via/coupon.tsx 0.3 "$output/coupon-300.json"
 bun scripts/openems-via/coupon.tsx 0.6 "$output/coupon-600.json"
 
 python scripts/openems-via/solve.py "$output/coupon-300.json" "$output/reference" \
-  --make-reference-mm 0.64 --mesh-mm 0.023
+  --make-reference-mm 0.64 --mesh-mm 0.023 --duration-ns 0.35
 python scripts/openems-via/solve.py "$output/coupon-300.json" "$output/run-300" \
-  --reference "$output/reference/scattering.npz" --mesh-mm 0.023
+  --reference "$output/reference/scattering.npz" --mesh-mm 0.023 --duration-ns 0.50
 python scripts/openems-via/solve.py "$output/coupon-600.json" "$output/run-600" \
-  --reference "$output/reference/scattering.npz" --mesh-mm 0.023
+  --reference "$output/reference/scattering.npz" --mesh-mm 0.023 --duration-ns 0.50
 ```
 
 The reference is a straight outer-layer trace, whose length equals the total of the two launches measured from the via-pad edge. In the coupon both outer layers have the same cross-section. The reference subtraction removes the first-order series inductance and shunt capacitance of the launches and their ports. The result still includes the landing pads and the ground current path. The model uses perfect conductors, lossless laminate, a hollow plated barrel, and absorbing boundaries.
@@ -69,4 +69,4 @@ At this resolution the capacitance is more stable than inductance. The L change 
 
 For the validated through-via geometry, the pipeline interpolates the two coupon excess values by aperture. It uses the field result for series L, with a logarithmic return-distance adjustment around the coupon's 0.65 mm stitch. For C it subtracts the coupon's calculated pad capacitance and adds the routed via's own pad term. This keeps the result consistent with the existing end pads in the SPICE model. Cases outside the calibration range use the analytic model.
 
-Two supported vias 0.7–0.9 mm apart can share a return stitch. The solver stamps one mutual-inductance element when each via has one eligible neighbor, using 66% of the smaller signal-referred return inductance. The small measured mutual capacitance is below the separation precision of the launches. The openEMS runner has no role in assembling or simulating a board at runtime.
+Two supported vias 0.7–0.9 mm apart can share a return stitch. The synthetic pair measured 0.269 nH and 2.76 fF of mutual coupling with the 0.023 mm mesh, and 0.270 nH and 2.79 fF at 0.016 mm. This includes the parallel launches. The series coupling remains after subtracting their contribution. The pipeline stamps one mutual-inductance element when each via has one eligible neighbor, using 70% of the smaller signal-referred return term. That coefficient matches the two tested shared-return geometries to within about 12%. The capacitive term is small compared with the inductive coupling over the measured band. The openEMS runner is an offline tool.
