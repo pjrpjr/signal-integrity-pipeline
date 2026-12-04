@@ -41,6 +41,7 @@ import { electricalSources } from "./netlist"
 import type { TraceContacts } from "./route-inputs"
 import type {
   CircuitNodes,
+  ElectricalSources,
   RunControls,
   SimulationModeling,
   SimulationPlan,
@@ -86,8 +87,41 @@ interface ChannelNetlistState {
   plan: SimulationPlan
   nodes: CircuitNodes
   electricalLines: string[]
+  railVoltages: ElectricalSources["railVoltages"]
   sources: Produced<ValidatedIbisSources>
   scope: ArtifactScope
+}
+
+/**
+ * Start each driven pad at the rail it drives at time zero. The bounded IBIS tables are
+ * flat outside the vendor range, so Newton from 0 V can leave a DC-floating pad with
+ * no conductance and no operating point.
+ */
+function initialDriveNodesets({
+  models,
+  stimuli,
+  railVoltages,
+  nodes,
+}: {
+  models: readonly CompiledIbisComponent[]
+  stimuli: SimulationPlan["stimuli"]
+  railVoltages: ElectricalSources["railVoltages"]
+  nodes: CircuitNodes
+}): string[] {
+  const lines: string[] = []
+  for (const pin of models.flatMap((model) => model.metadata.pins)) {
+    const stimulus = stimuli.find((entry) => entry.source_port_id === pin.port)
+    if (!stimulus) continue
+    // Same drive level as the converter's logicalBitSchedule at time zero.
+    const inverted =
+      Number(stimulus.inverted === true) ^ Number(pin.polarity === "inverting")
+    let rail = pin.references.pulldown
+    if ((stimulus.initial_state ^ inverted) === 1) rail = pin.references.pullup
+    const voltage = railVoltages.get(nodes.node(rail))
+    if (voltage === undefined) continue
+    lines.push(`.nodeset v(${nodes.node(pin.port)})=${voltage}`)
+  }
+  return lines
 }
 
 /** Allocate electrical nodes and compile one IBIS model per step. */
@@ -144,10 +178,12 @@ export class ChannelNetlistSolver extends BaseSolver {
     })
     const [plan] = plans
     const scope = rootScope("buffers").child(artifactPrefix)
+    const electrical = electricalSources({ circuit, modeling, nodes })
     return {
       plan,
       nodes,
-      electricalLines: electricalSources({ circuit, modeling, nodes }).lines,
+      electricalLines: electrical.lines,
+      railVoltages: electrical.railVoltages,
       sources: validateIbisSources({ models: plan.models, ibisSources, scope }),
       scope,
     }
@@ -175,6 +211,7 @@ export class ChannelNetlistSolver extends BaseSolver {
     plan,
     nodes,
     electricalLines,
+    railVoltages,
     sources,
     scope,
   }: ChannelNetlistState): void {
@@ -186,7 +223,15 @@ export class ChannelNetlistSolver extends BaseSolver {
         plan,
         nodeMap: nodes.mapping,
         groundSourcePortId: nodes.groundSourcePortId,
-        electricalLines,
+        electricalLines: [
+          ...electricalLines,
+          ...initialDriveNodesets({
+            models: this.models,
+            stimuli: plan.stimuli,
+            railVoltages,
+            nodes,
+          }),
+        ],
         models: this.models.map(
           ({
             name,
