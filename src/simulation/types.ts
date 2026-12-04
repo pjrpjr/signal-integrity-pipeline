@@ -95,6 +95,8 @@ export interface ElectricalSources {
   lines: string[]
   activeNodes: Set<string>
   grounded: Set<string>
+  /** Declared supply voltage of each node held directly against ground. */
+  railVoltages: Map<SpiceNodeName, number>
   sourceBindings: Array<{
     name: string
     positiveNode: string

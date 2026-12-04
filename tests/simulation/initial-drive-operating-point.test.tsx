@@ -73,9 +73,7 @@ function nodeVoltage({
 }
 
 for (const pattern of ["10", "01"]) {
-  test.failing.skipIf(
-    !vendorAvailable("sn74lvc1g04.ibs") || !ngspiceAvailable(),
-  )(
+  test.skipIf(!vendorAvailable("sn74lvc1g04.ibs") || !ngspiceAvailable())(
     `driver starting at ${pattern[0]} has an operating point`,
     async () => {
       const deck = operatingPointDeck(await routedDeck(pattern))

@@ -412,6 +412,7 @@ export function electricalSources({
   const activeNodes = new Set(["0"])
   const dcConnections: SpiceTerminalPair[] = []
   const sourceBindings: ElectricalSources["sourceBindings"] = []
+  const railVoltages: ElectricalSources["railVoltages"] = new Map([["0", 0]])
   const db = cju([...circuit])
   const sourcePorts = db.source_port.list()
   const sourceComponents = db.source_component.list()
@@ -453,6 +454,7 @@ export function electricalSources({
     sources.push(
       `VDECLARED${i} ${pos} ${neg} ${value({ input: source.voltageV, label: "declared supply" })}`,
     )
+    if (neg === "0") railVoltages.set(pos, source.voltageV)
     sourceBindings.push({
       name: `modeling.supplies[${i}]`,
       positiveNode: pos,
@@ -596,6 +598,7 @@ export function electricalSources({
     lines: [...sources, ...passives],
     activeNodes,
     grounded,
+    railVoltages,
     sourceBindings,
     scope: {
       voltageSources: sources.length,
