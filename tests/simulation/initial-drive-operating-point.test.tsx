@@ -54,19 +54,22 @@ function operatingPointDeck(deck: string): string {
     .join("\n")
 }
 
-/** Node voltages printed by batch ngspice for an operating point. */
-function nodeVoltages(output: string): Map<string, number> {
-  const voltages = new Map<string, number>()
+/** One node's voltage as printed by batch ngspice for an operating point. */
+function nodeVoltage({
+  output,
+  node,
+}: {
+  output: string
+  node: string
+}): number | undefined {
   for (const line of output.split("\n")) {
-    const [node, value, extra] = line
+    const words = line
       .replaceAll("\t", " ")
       .split(" ")
       .filter((word) => word !== "")
-    if (extra !== undefined || value === undefined) continue
-    const voltage = Number(value)
-    if (Number.isFinite(voltage)) voltages.set(node, voltage)
+    if (words.length === 2 && words[0] === node) return Number(words[1])
   }
-  return voltages
+  return undefined
 }
 
 for (const pattern of ["10", "01"]) {
@@ -79,14 +82,14 @@ for (const pattern of ["10", "01"]) {
       const run = Bun.spawnSync(["ngspice", "-n", "-b"], {
         stdin: Buffer.from(deck),
       })
-      const voltages = nodeVoltages(run.stdout.toString())
+      const output = run.stdout.toString()
       const drivers = deck
         .split("\n")
         .filter((line) => line.startsWith("XIBIS"))
         .map((line) => line.split(" ")[1])
       assert.ok(drivers.length > 0)
       for (const node of drivers) {
-        const voltage = voltages.get(node)
+        const voltage = nodeVoltage({ output, node })
         assert.ok(voltage !== undefined, `${node}: no operating point`)
         assert.ok(
           voltage > -RAIL_MARGIN_V && voltage < SUPPLY_V + RAIL_MARGIN_V,
