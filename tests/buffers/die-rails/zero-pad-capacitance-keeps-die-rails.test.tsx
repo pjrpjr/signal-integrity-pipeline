@@ -40,8 +40,8 @@ test("die rails and their capacitor do not depend on the pads' C_comp", async ()
     const capacitors = elements.filter(
       ({ letter, nodes }) =>
         letter === "C" &&
-        sameSpiceName(nodes[0], pair.pullup) &&
-        sameSpiceName(nodes[1], pair.pulldown),
+        sameSpiceName(nodes[0], pair.power) &&
+        sameSpiceName(nodes[1], pair.ground),
     )
     assert.deepEqual(
       capacitors.map(({ value }) => value),

@@ -7,10 +7,15 @@ import {
   sameSpiceName,
 } from "./spice-netlist"
 
-/** Die buffer ports for the pullup reference; the converter writes PU_REF, or VDD for shared references. */
-const PULLUP_PORTS = ["PU_REF", "VDD"]
-/** Die buffer ports for the pulldown reference: PD_REF, or VSS for shared references. */
-const PULLDOWN_PORTS = ["PD_REF", "VSS"]
+/**
+ * Die buffer ports of each power and ground reference pair: pullup and pulldown,
+ * then power clamp and ground clamp. The converter writes PU_REF, PD_REF, PC_REF
+ * and GC_REF, or VDD and VSS when a buffer shares one pair for all four.
+ */
+const RAIL_PORT_PAIRS = [
+  { power: ["PU_REF", "VDD"], ground: ["PD_REF", "VSS"] },
+  { power: ["PC_REF", "VDD"], ground: ["GC_REF", "VSS"] },
+] as const
 /** SPICE ground. */
 const GROUND_NODE = "0"
 /**
@@ -30,10 +35,10 @@ const PACKAGE_DIE_RAIL_WARNING =
 /** States the assumed die rail capacitance in the assembly evidence. */
 const DIE_RAIL_CAPACITANCE_WARNING = `Assumed ${DIE_RAIL_CAPACITANCE_FARADS} F of on-die decoupling between each die power and die ground pair; IBIS 4.x declares none.`
 
-/** Die power and die ground nodes shared by one or more die buffers. */
+/** Die power and die ground nodes of a pullup/pulldown or clamp pair, shared by one or more die buffers. */
 export interface DieRailPair {
-  pullup: string
-  pulldown: string
+  power: string
+  ground: string
 }
 
 /** Converter output with die rails that follow their package branches. */
@@ -74,41 +79,46 @@ function instanceNode({
   return instance.nodes[index]
 }
 
-/** The pullup and pulldown nodes of one die buffer instance, when it has both. */
-function instanceRailPair({
+/** The power and ground nodes of each reference pair of one die buffer instance. */
+function instanceRailPairs({
   instance,
   netlist,
 }: {
   instance: SpiceElement
   netlist: SpiceNetlist
-}): DieRailPair | undefined {
+}): DieRailPair[] {
   const definition = netlist.subcircuits.find((candidate) =>
     sameSpiceName(candidate.name, instance.subcircuit),
   )
-  if (definition === undefined) return undefined
-  const pullup = instanceNode({ instance, definition, ports: PULLUP_PORTS })
-  const pulldown = instanceNode({ instance, definition, ports: PULLDOWN_PORTS })
-  if (pullup === undefined || pulldown === undefined) return undefined
-  if (sameSpiceName(pullup, pulldown)) return undefined
-  return { pullup, pulldown }
+  if (definition === undefined) return []
+  const pairs: DieRailPair[] = []
+  for (const ports of RAIL_PORT_PAIRS) {
+    const power = instanceNode({ instance, definition, ports: ports.power })
+    const ground = instanceNode({ instance, definition, ports: ports.ground })
+    if (power === undefined || ground === undefined) continue
+    if (sameSpiceName(power, ground)) continue
+    pairs.push({ power, ground })
+  }
+  return pairs
 }
 
 /**
- * Group the component's die buffer instances by their pullup and pulldown nodes,
- * read through each buffer subcircuit's PU_REF/PD_REF (or VDD/VSS) ports.
+ * Group the component's die buffer instances by their die power and ground
+ * nodes, read through each buffer subcircuit's reference ports: PU_REF/PD_REF
+ * and PC_REF/GC_REF, or VDD/VSS. Capacitance plays no part.
  */
 export function dieRailPairs(netlist: SpiceNetlist): DieRailPair[] {
   const pairs: DieRailPair[] = []
   for (const instance of componentSubcircuit(netlist).elements) {
     if (instance.letter !== "X") continue
-    const pair = instanceRailPair({ instance, netlist })
-    if (pair === undefined) continue
-    const seen = pairs.some(
-      (other) =>
-        sameSpiceName(other.pullup, pair.pullup) &&
-        sameSpiceName(other.pulldown, pair.pulldown),
-    )
-    if (!seen) pairs.push(pair)
+    for (const pair of instanceRailPairs({ instance, netlist })) {
+      const seen = pairs.some(
+        (other) =>
+          sameSpiceName(other.power, pair.power) &&
+          sameSpiceName(other.ground, pair.ground),
+      )
+      if (!seen) pairs.push(pair)
+    }
   }
   return pairs
 }
@@ -129,9 +139,9 @@ function isDieBiasSource({
 
 /** Source lines of the converter's ideal die bias sources. */
 function dieBiasLines(netlist: SpiceNetlist): Set<number> {
-  const railNodes = dieRailPairs(netlist).flatMap(({ pullup, pulldown }) => [
-    pullup,
-    pulldown,
+  const railNodes = dieRailPairs(netlist).flatMap(({ power, ground }) => [
+    power,
+    ground,
   ])
   const lines = new Set<number>()
   for (const element of componentSubcircuit(netlist).elements) {
@@ -175,8 +185,8 @@ export function withPackageDieRails({
   const netlist = parseSpiceNetlist(source)
   const removed = dieBiasLines(netlist)
   const capacitors = dieRailPairs(netlist).map(
-    ({ pullup, pulldown }, index) =>
-      `CDIE${index} ${pullup} ${pulldown} ${DIE_RAIL_CAPACITANCE_FARADS}`,
+    ({ power, ground }, index) =>
+      `CDIE${index} ${power} ${ground} ${DIE_RAIL_CAPACITANCE_FARADS}`,
   )
   const end = componentSubcircuit(netlist).endLine
   const lines = source.split("\n")

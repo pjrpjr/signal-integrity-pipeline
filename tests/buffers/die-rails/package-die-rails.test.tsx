@@ -48,7 +48,7 @@ function withDieRailProbes({
   // All eight buffers share one die power and die ground pair.
   const [pair, ...others] = dieRailPairs(parseSpiceNetlist(driver.source))
   assert.ok(pair !== undefined && others.length === 0)
-  const { pullup, pulldown } = pair
+  const { power: pullup, ground: pulldown } = pair
   const rails = [
     { name: "Die power", terminal: pullup, port: pin.references.pullup },
     { name: "Die ground", terminal: pulldown, port: pin.references.pulldown },
