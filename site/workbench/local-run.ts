@@ -105,6 +105,7 @@ function localProblem({
     const text = readInlineIbis(asset.url)
     if (text === undefined) return [record]
     const path = asset.project_relative_path
+    if (path === undefined) return [record]
     if (ibisSources[path] !== undefined && ibisSources[path] !== text)
       throw new Error(`Multiple embedded sources share ${path}.`)
     ibisSources[path] = text

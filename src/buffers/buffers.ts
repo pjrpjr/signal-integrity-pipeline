@@ -6,7 +6,7 @@ import {
   sha256,
 } from "../kernel"
 import { fail } from "./diagnostics"
-import { loadModelSource } from "./source"
+import { ibisSourceKey, loadModelSource } from "./source"
 
 /** SHA-256 hashes are written as 64 hexadecimal digits. */
 const SHA256_HEX_LENGTH = 64
@@ -62,13 +62,13 @@ export function validateIbisSources({
   if (expectedHashes !== undefined && !isHashMap) {
     fail(
       "vendor_hash",
-      "modeling.ibisModelAssetSha256 must map project-relative IBIS asset paths to SHA-256 hashes",
+      "modeling.ibisModelAssetSha256 must map IBIS asset paths or URLs to SHA-256 hashes",
     )
   }
   const hashes = expectedHashes as Record<string, unknown> | undefined
   const loaded: LoadedModelSource[] = []
   for (const model of models) {
-    const path = model.ibis_model_asset.project_relative_path
+    const path = ibisSourceKey(model.ibis_model_asset)
     let expected: string | undefined
     if (hashes !== undefined) {
       const pinned = hashes[path]
@@ -153,7 +153,7 @@ export function compileBuffers<
         source.bytes,
         input.definition,
         input.run,
-        { sourceLabel: source.evidence.ibisModelAsset.project_relative_path },
+        { sourceLabel: ibisSourceKey(source.evidence.ibisModelAsset) },
       )
       return {
         ...result,

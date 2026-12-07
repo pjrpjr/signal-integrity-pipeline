@@ -3,7 +3,7 @@ import {
   resolveCoupledPackage,
 } from "@tscircuit/ibis-to-spice"
 import { type ConnectivityMap, sourceNetMembers } from "../board"
-import type { InspectedPins } from "../buffers"
+import { type InspectedPins, ibisSourceKey } from "../buffers"
 
 /** First mapped pin and board net for one package matrix pin. */
 interface MappedPackageRail {
@@ -74,7 +74,7 @@ export function validateIbisPackageBindings({
       mergedPins: coupledPackage.mergedPins,
       componentName: model.ibis_component_name,
     })
-    const ibisAssetPath = model.ibis_model_asset.project_relative_path
+    const ibisAssetPath = ibisSourceKey(model.ibis_model_asset)
     for (const warning of formatCapacitanceSignWarnings({
       selected: coupledPackage,
       file: ibisAssetPath,

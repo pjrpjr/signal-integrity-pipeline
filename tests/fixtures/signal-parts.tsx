@@ -17,7 +17,7 @@ interface InverterProps {
   modelFile?: string
 }
 
-type IbisAsset = SimulationIbisModelProps["ibisModelAsset"]
+type IbisAsset = NonNullable<SimulationIbisModelProps["ibisModelAsset"]>
 type ReferenceLabels = NonNullable<
   SimulationIbisModelProps["ibisPinNameToReferencePortLabels"]
 >[string]

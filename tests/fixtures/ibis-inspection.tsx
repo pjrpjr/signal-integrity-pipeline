@@ -52,7 +52,10 @@ type InspectionChipProps = {
   name: string
   pcbX?: number
   pinLabels: Record<string, string>
-  ibisModel: Omit<SimulationIbisModelProps, "componentRef">
+  ibisModel: Omit<
+    Extract<SimulationIbisModelProps, { ibisModelAsset: unknown }>,
+    "componentRef"
+  >
 }
 
 /** Render a chip and its Circuit JSON IBIS declaration. */

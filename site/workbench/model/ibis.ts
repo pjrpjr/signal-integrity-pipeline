@@ -122,6 +122,7 @@ function replaceModel({
       return record
     const suffix = `-workbench-${record.simulation_ibis_model_id}.ibs`
     const path = record.ibis_model_asset.project_relative_path
+    if (path === undefined) return record
     return {
       ...record,
       ibis_pin_name_to_model_name:
@@ -298,7 +299,8 @@ export function displayDirection(direction?: string): string {
 
 /** Show the original embedded asset path without the record-local solver suffix. */
 export function displayAsset(record: Snapshot<SimulationIbisModel>): string {
-  const path = record.ibis_model_asset.project_relative_path
+  const { project_relative_path: path, url } = record.ibis_model_asset
+  if (path === undefined) return url
   const suffix = `-workbench-${record.simulation_ibis_model_id}.ibs`
   if (path.endsWith(suffix)) return path.slice(0, -suffix.length)
   return path

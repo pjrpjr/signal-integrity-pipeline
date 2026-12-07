@@ -369,6 +369,7 @@ async function loadBoardSolver({
   const runSolver = createHttpSolver({ signal })
   for (const record of cju([...circuitJson]).simulation_ibis_model.list()) {
     const path = record.ibis_model_asset.project_relative_path
+    if (path === undefined) continue
     ibisSources[path] ??= ibisSources[`models/${path.split("/").at(-1)}`]
   }
   const problem = {

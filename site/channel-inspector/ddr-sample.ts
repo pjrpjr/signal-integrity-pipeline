@@ -10,6 +10,7 @@ async function withLocalDdrModel({
   signal: AbortSignal
 }): Promise<SimulationIbisModel> {
   const asset = model.ibis_model_asset
+  if (asset.project_relative_path === undefined) return model
   const file = asset.project_relative_path.split("/").at(-1)!
   const response = await fetch(
     `/api/local-assets/${encodeURIComponent(file)}`,

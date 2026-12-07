@@ -9,7 +9,7 @@ import type {
 } from "@tscircuit/ibis-to-spice"
 import type { SourceComponentBase, SourceGroup } from "circuit-json"
 import { subcircuitTree } from "../board"
-import type { ModelRunDefinition } from "../buffers"
+import { ibisSourceKey, type ModelRunDefinition } from "../buffers"
 import type { Snapshot } from "../kernel"
 import { fail } from "./diagnostics"
 import {
@@ -567,7 +567,7 @@ export function modelRunDefinition({
   }
   return {
     definition: {
-      source: { file: model.ibis_model_asset.project_relative_path },
+      source: { file: ibisSourceKey(model.ibis_model_asset) },
       component: model.ibis_component_name,
       pinMap,
       modelSelections,

@@ -1,6 +1,6 @@
 import { cju } from "@tscircuit/circuit-json-util"
 import type { SimulationIbisModel } from "../../src/board"
-import type { ModelRunDefinition } from "../../src/buffers"
+import { ibisSourceKey, type ModelRunDefinition } from "../../src/buffers"
 import { Board } from "./coupled-package"
 import { renderSignals } from "./signal-render"
 
@@ -21,7 +21,7 @@ export function packageInput(model: SimulationIbisModel): ModelRunDefinition {
   const pinMap = model.ibis_pin_name_to_source_port_id
   return {
     definition: {
-      source: { file: model.ibis_model_asset.project_relative_path },
+      source: { file: ibisSourceKey(model.ibis_model_asset) },
       component: model.ibis_component_name,
       pinMap,
       corner: "typical",

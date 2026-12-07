@@ -28,7 +28,8 @@ The internal `ChannelNetlistSolver` uses the planner's lowered experiment for ti
 ```mermaid
 flowchart LR
   source["Circuit JSON SI records"] --> plan["pipeline: channel planning and declared aggressor states<br/>buffers: package admission, unlisted-pin hierarchy and passivity"]
-  modelSources["IBIS sources"] --> plan
+  loadSources["Caller or Node adapter: read local IBIS files or fetch hosted models"] --> modelSources["IBIS source bytes"]
+  modelSources --> plan
   plan --> manifest["Transient channel simulation plan manifest"]
   plan --> traceContacts["pipeline: trace contacts"]
   traceContacts --> sections["board: copper scope, straight sections and reference planes"]
@@ -56,7 +57,8 @@ artifact prefixes.
 `extraction` owns cross-section field solves, route lines, pair coupling and matrix
 checks; `simulation` owns declarations, electrical sources, node identity, the routed
 deck and ngspice; `observation` reads native ngspice vectors; `solver` validates
-native runs. `adapters` supplies explicit filesystem/process IO.
+native runs. `adapters` supplies explicit filesystem/process IO and can fetch
+hosted IBIS models through a caller-provided fetch function.
 
 `buffers/package-model.ts` parses local IBIS package definitions;
 `package-matrix.ts` validates the complete matrices and reduces unused floating

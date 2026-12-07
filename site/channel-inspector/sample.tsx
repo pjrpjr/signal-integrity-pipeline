@@ -24,9 +24,9 @@ export async function loadInspectorSample(): Promise<CircuitJson> {
   await circuit.renderUntilSettled()
   return circuit.getCircuitJson().map((record) => {
     if (record.type !== "simulation_ibis_model") return record
-    const text = parallelBusSources[
-      record.ibis_model_asset.project_relative_path
-    ]
+    const path = record.ibis_model_asset.project_relative_path
+    if (path === undefined) return record
+    const text = parallelBusSources[path]
       // Finite package supply resistance avoids a loop of ideal voltage sources in ngspice.
       .replace("R_pkg 0 0 0", "R_pkg 0.05 0.05 0.05")
     return {

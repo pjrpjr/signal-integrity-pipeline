@@ -32,6 +32,13 @@ export function relativeFile(path: string): string {
   return path
 }
 
+/** Key supplied IBIS bytes by the declared project path or hosted URL. */
+export function ibisSourceKey(
+  asset: ModelSourceRequest["ibis_model_asset"],
+): string {
+  return asset.project_relative_path ?? asset.url
+}
+
 /** Detects common HTML document openings in place of IBIS text. */
 function containsHtmlOpening(text: string): boolean {
   let opening = text.trimStart()
@@ -99,8 +106,7 @@ export function captureIbisSources(
 }
 
 /**
- * Validates the caller-supplied IBIS bytes for one model: checks the path, format and UTF-8 text,
- * then records the SHA-256 evidence. Nothing is ever downloaded from the declared URL.
+ * Validates the caller-supplied IBIS bytes for one model and records the SHA-256 evidence.
  */
 export function loadModelSource({
   model,
@@ -110,7 +116,9 @@ export function loadModelSource({
   sources: IbisSources
 }): LoadedModelSource {
   const asset = model.ibis_model_asset
-  const path = relativeFile(asset.project_relative_path)
+  if (asset.project_relative_path !== undefined)
+    relativeFile(asset.project_relative_path)
+  const path = ibisSourceKey(asset)
   if (!sources || !Object.hasOwn(sources, path))
     fail("ibis_asset_missing", `Supply IBIS bytes for ${path} in ibisSources`)
   const source = sources[path]

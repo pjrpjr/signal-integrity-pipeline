@@ -15,7 +15,7 @@ import {
 import type { CircuitJson, SimulationIbisModel, SourcePortId } from "../board"
 import type { Snapshot } from "../kernel"
 import { fail } from "./diagnostics"
-import { loadModelSource } from "./source"
+import { ibisSourceKey, loadModelSource } from "./source"
 import type { IbisSources } from "./types"
 
 /** One inspected IBIS source and the digest of its original bytes. */
@@ -148,10 +148,6 @@ type PinInspectionOptions = {
 /** Inspected IBIS pins keyed by the selected source port IDs. */
 export type InspectedPins = Map<SourcePortId, InspectedPin>
 
-/** Project-relative path of an IBIS model asset. */
-type IbisAssetPath =
-  SimulationIbisModel["ibis_model_asset"]["project_relative_path"]
-
 /** Resolve selected signal ports and their reference rails, loading only their model declarations. */
 export function inspectPins({
   circuit,
@@ -159,7 +155,7 @@ export function inspectPins({
   ports,
 }: PinInspectionOptions): InspectedPins {
   const pins: InspectedPins = new Map()
-  const inspectedSources = new Map<IbisAssetPath, InspectedIbisSource>()
+  const inspectedSources = new Map<string, InspectedIbisSource>()
   const boundPorts = new Set<SourcePortId>()
   for (const model of cju([...circuit]).simulation_ibis_model.list()) {
     const selected = Object.entries(
@@ -167,7 +163,7 @@ export function inspectPins({
     ).filter(([, port]) => ports.has(port))
     if (!selected.length) continue
 
-    const path = model.ibis_model_asset.project_relative_path
+    const path = ibisSourceKey(model.ibis_model_asset)
     let ibisSource = inspectedSources.get(path)
     if (ibisSource === undefined) {
       const { text, evidence } = loadModelSource({
