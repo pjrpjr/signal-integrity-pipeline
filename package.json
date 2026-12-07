@@ -48,7 +48,7 @@
     "@noble/hashes": "1.8.0",
     "@stdlib/math": "0.4.1",
     "@tscircuit/circuit-json-util": "https://pkg.pr.new/tscircuit/circuit-json-util/@tscircuit/circuit-json-util@d22d831fdbacb9e130b288da4e0f9e06b57e203e",
-    "@tscircuit/ibis-to-spice": "https://api.github.com/repos/tscircuit/ibis-to-spice/tarball/76e5ccf2a3ff6c8bdd2466f6aa10215f76dc7f48",
+    "@tscircuit/ibis-to-spice": "https://api.github.com/repos/tscircuit/ibis-to-spice/tarball/fc30a4fde5e431535be33728f13aa9d103045cc7",
     "@tscircuit/solver-utils": "https://pkg.pr.new/tscircuit/solver-utils/@tscircuit/solver-utils@127f17012c7c391005254993864b26801f418249",
     "circuit-json-to-connectivity-map": "0.0.35",
     "format-si-unit": "0.0.12",
