@@ -27,8 +27,8 @@ export interface SupplyPowerDelivery {
 /** How one chip's rail balls reach the board. */
 export interface ChipPowerDelivery {
   /**
-   * Identical balls behind each connected power or return terminal (1 to 1024).
-   * A merged package rail uses its single connected terminal.
+   * Identical balls per mapped physical power or return pin (1 to 1024).
+   * Pins on one board rail share a terminal and their vias are in parallel.
    */
   balls: { power: number; ground: number }
   /** Parallel vias from every ball to its plane; each via has this resistance and inductance. */

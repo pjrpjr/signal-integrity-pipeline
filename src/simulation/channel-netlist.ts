@@ -44,6 +44,7 @@ import {
   type RailBoard,
   type SupplyPlane,
   supplyPlanes,
+  withSharedBoardRailPorts,
 } from "./power-delivery-rails"
 import type { PowerDeliveryNetwork } from "./power-delivery-types"
 import type { TraceContacts } from "./route-inputs"
@@ -209,13 +210,17 @@ export class ChannelNetlistSolver extends BaseSolver {
   /** Compile the next model and publish the netlist after the last one. */
   override _step(): void {
     this.state ??= this.initialize()
-    const { plan, sources, delivery } = this.state
+    const { plan, sources, delivery, nodes } = this.state
     const modelIndex = this.models.length
     const model = plan.models[modelIndex]
     const [[compiled]] = compileBuffers({
       validated: sources.value,
       plans: [{ ...plan, models: [model] }],
-      define: modelRunDefinition,
+      define: () =>
+        withSharedBoardRailPorts({
+          input: modelRunDefinition({ model, plan }),
+          nodeMap: nodes.mapping,
+        }),
       resolvePackage: (converted) => {
         if (delivery !== undefined)
           return bufferPackageOptions({

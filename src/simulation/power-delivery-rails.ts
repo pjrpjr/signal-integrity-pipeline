@@ -1,6 +1,10 @@
 import type { cju } from "@tscircuit/circuit-json-util"
 import type { SourcePortId } from "../board"
-import { type BufferPackageOptions, packageRails } from "../buffers"
+import {
+  type BufferPackageOptions,
+  type ModelRunDefinition,
+  packageRails,
+} from "../buffers"
 import type { ChannelNetlist } from "./channel-netlist"
 import { fail } from "./diagnostics"
 import type {
@@ -36,7 +40,7 @@ export interface RailBinding {
   index: number
   port: SourcePortId
   terminal: string
-  physicalPin?: string
+  physicalPins: string[]
   packageBoardNode: string
   dieNode: string
   boardNode: SpiceNodeName
@@ -127,7 +131,57 @@ export function chipSettings({
   return settings
 }
 
-/** Bind each connected physical rail port once, using its board node to resolve overlapping IBIS roles. */
+/** Give physical rail pins on the same board node one converter port. */
+export function withSharedBoardRailPorts({
+  input,
+  nodeMap,
+}: {
+  input: ModelRunDefinition
+  nodeMap: RailBoard["nodeMap"]
+}): ModelRunDefinition {
+  const { definition, run } = input
+  const { pinMap, references } = definition
+  if (references === undefined) return input
+  const railPorts = new Set(
+    Object.values(references).flatMap((pins) => Object.values(pins)),
+  )
+  const portsByNode = new Map<SpiceNodeName, SourcePortId>()
+  const aliases = new Map<SourcePortId, SourcePortId>()
+  for (const port of Object.values(pinMap)) {
+    if (!railPorts.has(port) || Object.hasOwn(run.pinStates, port)) continue
+    const node = nodeMap[port]
+    if (node === undefined) continue
+    const canonical = portsByNode.get(node)
+    if (canonical === undefined) portsByNode.set(node, port)
+    else if (canonical !== port) aliases.set(port, canonical)
+  }
+  if (aliases.size === 0) return input
+  return {
+    ...input,
+    definition: {
+      ...definition,
+      pinMap: Object.fromEntries(
+        Object.entries(pinMap).map(([pin, port]) => [
+          pin,
+          aliases.get(port) ?? port,
+        ]),
+      ),
+      references: Object.fromEntries(
+        Object.entries(references).map(([pin, roles]) => [
+          pin,
+          Object.fromEntries(
+            Object.entries(roles).map(([role, port]) => [
+              role,
+              aliases.get(port) ?? port,
+            ]),
+          ),
+        ]),
+      ),
+    },
+  }
+}
+
+/** Bind each converter rail port once, using its board node to resolve overlapping IBIS roles. */
 export function railBindings({
   settings,
   model,
@@ -140,34 +194,24 @@ export function railBindings({
   planes: readonly SupplyPlane[]
 }): RailBinding[] {
   const { railPins } = packageRails(model.metadata)
+  const { mappedPins } = model.metadata.packageData
   const bindings: RailBinding[] = []
   let powerIndex = 0
   let groundIndex = 0
   const { modelIndex, delivery } = settings
-  for (const pin of railPins) {
-    const {
-      port,
-      subcircuitPort,
-      physicalPin,
-      boardNode: packageBoardNode,
-      dieNode,
-    } = pin
-    const group = railPins.filter(
-      ({ boardNode }) => boardNode === packageBoardNode,
-    )
-    // A merged branch starts at the canonical terminal if mapped. Otherwise
-    // the converter connects its internal board node to the first mapped alias.
-    const connected =
-      group.find(({ subcircuitPort }) => subcircuitPort === packageBoardNode) ??
-      group[0]
-    if (pin !== connected) continue
-    const power = group.some(({ roles }) =>
-      POWER_ROLES.some((role) => roles.includes(role)),
-    )
-    const ground = group.some(({ roles }) =>
-      GROUND_ROLES.some((role) => roles.includes(role)),
-    )
+  for (const {
+    port,
+    subcircuitPort,
+    roles,
+    boardNode: packageBoardNode,
+    dieNode,
+  } of railPins) {
+    const power = POWER_ROLES.some((role) => roles.includes(role))
+    const ground = GROUND_ROLES.some((role) => roles.includes(role))
     if (!power && !ground) continue
+    const physicalPins = mappedPins
+      .filter((pin) => pin.port === port && pin.role === "reference")
+      .map(({ physicalPin }) => physicalPin)
     const boardNode = netlist.nodeMap[port]
     const plane = planes.find((candidate) => candidate.supplyNode === boardNode)
     const source = netlist.supplyBindings.find(
@@ -199,7 +243,7 @@ export function railBindings({
       index,
       port,
       terminal: subcircuitPort,
-      physicalPin,
+      physicalPins,
       packageBoardNode,
       dieNode,
       boardNode,
@@ -208,7 +252,7 @@ export function railBindings({
       ballNode: `PDNBALL${name}`,
       currentNode,
       role,
-      ballCount: delivery.balls[role],
+      ballCount: delivery.balls[role] * Math.max(1, physicalPins.length),
     })
   }
   return bindings
@@ -233,9 +277,10 @@ export function bufferPackageOptions({
   const settings = chipSetting({ db, network, model, modelIndex })
   if (settings === undefined) return
   const rails = railBindings({ settings, model, netlist, planes })
-  const balls = rails.flatMap(({ physicalPin, ballCount }) => {
-    if (physicalPin === undefined || ballCount === 1) return []
-    return [[physicalPin, ballCount] as const]
+  const balls = rails.flatMap(({ physicalPins, role }) => {
+    const ballCount = settings.delivery.balls[role]
+    if (ballCount === 1) return []
+    return physicalPins.map((pin) => [pin, ballCount] as const)
   })
   const options: BufferPackageOptions = { die: settings.delivery.die }
   if (balls.length > 0) options.ballCounts = Object.fromEntries(balls)

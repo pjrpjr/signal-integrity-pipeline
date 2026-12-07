@@ -8,10 +8,10 @@ import {
   DRIVER_CHIP,
 } from "../../fixtures/power-delivery"
 
-/** Three power balls stand behind one representative terminal of the coupled package. */
+/** Each of the two physical power pins represents three balls. */
 const POWER_BALL_COUNT = 3
 
-test("merged rail aliases share the converter ball count and one board current probe", async () => {
+test("physical pins on one board rail share a converter port and one current probe", async () => {
   const { deck, probes, evidence } = await byteLaneDeck({
     coupledRails: true,
     sharedClamp: true,
@@ -30,25 +30,43 @@ test("merged rail aliases share the converter ball count and one board current p
   )
   assert.ok(!deck.includes("PDNBALL0P1"))
   const { bindings } = evidence.powerDelivery as {
-    bindings: readonly { role: string }[]
+    bindings: readonly { role: string; ballCount: number }[]
   }
-  assert.equal(bindings.filter(({ role }) => role === "power").length, 1)
+  const powerBindings = bindings.filter(({ role }) => role === "power")
+  assert.equal(powerBindings.length, 1)
   const [driver, receiver] = evidence.assembly as {
     metadata: IbisConversionMetadata
   }[]
-  const [power, alias] = packageRails(driver.metadata).railPins.filter(
-    ({ roles }) => roles.includes("powerClamp") || roles.includes("pullup"),
+  const driverPower = packageRails(driver.metadata).railPins.find(({ roles }) =>
+    roles.includes("pullup"),
   )
-  assert.ok(power && alias)
-  assert.notEqual(power.physicalPin, alias.physicalPin)
-  assert.equal(power.boardNode, alias.boardNode)
-  assert.equal(power.dieNode, alias.dieNode)
-  assert.equal(power.ballCount, POWER_BALL_COUNT)
-  assert.equal(alias.ballCount, POWER_BALL_COUNT)
-  assert.ok(power.packageElements.some((name) => name.startsWith("LPKGB")))
+  assert.ok(driverPower && driverPower.roles.includes("powerClamp"))
+  const driverBranches = driverPower.physicalBranches
+  assert.ok(driverBranches)
+  assert.equal(driverBranches.length, 2)
+  const physicalPins = new Set(
+    driverBranches.map(({ physicalPin }) => physicalPin),
+  )
+  assert.equal(physicalPins.size, driverBranches.length)
+  for (const branch of driverBranches) {
+    assert.equal(branch.boardNode, driverPower.subcircuitPort)
+    assert.equal(branch.ballCount, POWER_BALL_COUNT)
+  }
+  assert.equal(
+    powerBindings[0].ballCount,
+    driverBranches.length * POWER_BALL_COUNT,
+  )
   assert.ok(
-    packageRails(receiver.metadata).railPins.every(
-      ({ ballCount }) => ballCount === 1,
+    driverBranches.some(({ packageElements }) =>
+      packageElements.some((name) => name.startsWith("LPKG")),
     ),
+  )
+  const receiverPower = packageRails(receiver.metadata).railPins.find(
+    ({ roles }) => roles.includes("pullup"),
+  )
+  assert.ok(receiverPower && receiverPower.roles.includes("powerClamp"))
+  assert.deepEqual(
+    receiverPower.physicalBranches?.map(({ ballCount }) => ballCount),
+    [1, 1],
   )
 }, 60_000)

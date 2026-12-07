@@ -65,8 +65,10 @@ export function withAssumedDieDecoupling(
   const rails = packageRails(result.metadata)
   const inductiveNodes = new Set(
     rails.railPins
-      .filter(({ packageElements }) =>
-        packageElements.some((name) => name.startsWith("LPKG")),
+      .filter(({ packageElements, physicalBranches }) =>
+        (physicalBranches ?? [{ packageElements }]).some((branch) =>
+          branch.packageElements.some((name) => name.startsWith("LPKG")),
+        ),
       )
       .map(({ dieNode }) => dieNode),
   )
