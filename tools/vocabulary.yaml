@@ -28,6 +28,10 @@ domain:
   fault: a diagnostic tied to specific contacts or copper
   ideal: an electrical connection with no extracted impedance
   delivery: how supply current reaches a chip; the power-delivery network (PDN) is the board path from the regulator to its rail balls
+  ball: a solder connection under a chip package carrying a signal, power or ground pin
+  decoupling: local capacitance that supplies fast switching current so a rail stays steady
+  regulator: the board supply circuit that holds a power plane at its nominal voltage
+  spreading: inductance of current fanning out across a copper plane between vias and capacitors
   legend: the explanation of a drawing's symbols and colors
   scene: the records and annotations used to draw one view
   short: an unintended electrical connection

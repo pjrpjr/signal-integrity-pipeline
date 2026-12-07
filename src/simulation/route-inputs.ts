@@ -31,7 +31,7 @@ export interface RouteNetworkInput {
   options: RouteCompileOptions
   warnings: readonly string[]
   artifactPrefix: string
-  /** Board PDN behind every chip's rail balls; omitted keeps ideal die rails. */
+  /** Board PDN behind every chip's rail balls; omitted keeps ideal board rails. */
   powerDelivery?: PowerDeliveryNetwork
 }
 /** Executable SPICE input and evidence for one routed transient. */

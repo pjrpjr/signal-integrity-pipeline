@@ -691,7 +691,7 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
   }
 }
 
-/** The board PDN deck when the input asks for one; ideal die rails otherwise. */
+/** The board PDN deck when the input asks for one; ideal board rails otherwise. */
 function powerDelivery({
   input,
 }: {

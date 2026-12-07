@@ -2,6 +2,7 @@ import type { SourcePortId } from "../board"
 import { dieRailPairs } from "../buffers"
 import type { ChannelNetlist } from "./channel-netlist"
 import { fail } from "./diagnostics"
+import { type RailBalls, withParallelRailBalls } from "./rail-balls"
 import { spiceSubcircuitHeader, spiceWords } from "./spice-header"
 import type { SpiceNodeName, VoltageProbePlan } from "./types"
 
@@ -32,7 +33,14 @@ export interface PowerDeliveryNetwork {
     resistanceOhm: number
     /** Plane inductance between the decoupling capacitors and each chip. */
     spreadingInductanceH: number
+    /** Ground-plane inductance between each ground ball via and board ground (0 when omitted). */
+    groundSpreadingInductanceH?: number
   }
+  /**
+   * Identical balls in parallel behind each mapped power or ground pin. The board drawing and the
+   * vendor package give one branch per rail; N balls divide that branch's R and L, and its vias, by N.
+   */
+  balls: RailBalls
   /** Parallel vias from every rail ball into its plane; each via has this resistance and inductance. */
   via: { count: number; resistanceOhm: number; inductanceH: number }
   decouplingCapacitors: readonly DecouplingCapacitorGroup[]
@@ -57,7 +65,7 @@ function validatePowerDeliveryNetwork({
 }: {
   network: PowerDeliveryNetwork
 }): void {
-  const { die, regulator, plane, via, decouplingCapacitors } = network
+  const { die, regulator, plane, balls, via, decouplingCapacitors } = network
   const values = [
     regulator.resistanceOhm,
     regulator.inductanceH,
@@ -73,7 +81,14 @@ function validatePowerDeliveryNetwork({
     ]),
   ]
   if (die !== undefined) values.push(die.capacitanceF, die.resistanceOhm)
-  const counts = [via.count, ...decouplingCapacitors.map((g) => g.count)]
+  if (plane.groundSpreadingInductanceH !== undefined)
+    values.push(plane.groundSpreadingInductanceH)
+  const counts = [
+    balls.power,
+    balls.ground,
+    via.count,
+    ...decouplingCapacitors.map((g) => g.count),
+  ]
   const positive = values.every((v) => Number.isFinite(v) && v > 0)
   const whole = counts.every((count) => Number.isInteger(count) && count > 0)
   if (positive && whole) return
@@ -178,19 +193,22 @@ function viaLines({
   name,
   ballNode,
   planeNode,
+  ballCount,
   spreadingInductanceH,
 }: {
   network: PowerDeliveryNetwork
   name: string
   ballNode: SpiceNodeName
   planeNode: SpiceNodeName
+  ballCount: number
   spreadingInductanceH: number
 }): string[] {
   const { via } = network
-  const inductanceH = via.inductanceH / via.count + spreadingInductanceH
+  const viaCount = via.count * ballCount
+  const inductanceH = via.inductanceH / viaCount + spreadingInductanceH
   return [
     `VPDN${name} ${planeNode} PDN${name}S 0`,
-    `RPDN${name} PDN${name}S PDN${name}R ${via.resistanceOhm / via.count}`,
+    `RPDN${name} PDN${name}S PDN${name}R ${via.resistanceOhm / viaCount}`,
     `LPDN${name} PDN${name}R ${ballNode} ${inductanceH}`,
     `HPDN${name} PDNI${name} 0 VPDN${name} 1`,
   ]
@@ -306,6 +324,7 @@ export function powerDeliveryDeck({
         name: `P${j}`,
         ballNode: railNodes[port],
         planeNode,
+        ballCount: network.balls.power,
         spreadingInductanceH: network.plane.spreadingInductanceH,
       }),
     )
@@ -318,13 +337,20 @@ export function powerDeliveryDeck({
         name: `G${j}`,
         ballNode: railNodes[port],
         planeNode: "0",
-        spreadingInductanceH: 0,
+        ballCount: network.balls.ground,
+        spreadingInductanceH: network.plane.groundSpreadingInductanceH ?? 0,
       }),
     )
   }
   const rewired = models.map((model) => ({
     ...model,
-    source: withOnDieDecoupling({ source: model.source, die: network.die }),
+    source: withOnDieDecoupling({
+      source: withParallelRailBalls({
+        source: model.source,
+        balls: network.balls,
+      }),
+      die: network.die,
+    }),
   }))
   const instanceNodes = rewired.map((model) =>
     spiceWords(spiceSubcircuitHeader(model.source)![1]).map((terminal) => {

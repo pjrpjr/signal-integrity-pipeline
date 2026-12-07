@@ -34,6 +34,7 @@ export type {
   DecouplingCapacitorGroup,
   PowerDeliveryNetwork,
 } from "./power-delivery"
+export type { RailBalls } from "./rail-balls"
 /** @internal */
 export {
   buildReceiverGraphs,
