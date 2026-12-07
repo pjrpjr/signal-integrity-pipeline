@@ -18,6 +18,12 @@
 threshold: 85
 
 domain:
+  card: one SPICE statement after its "+" continuation lines are joined
+  continuation: a SPICE line starting with "+" that extends the previous card
+  instance: one placement of a subcircuit in a SPICE netlist (an X element)
+  parameter: a named value set by a SPICE .param card or a subcircuit header
+  polynomial: the POLY(n) form of a SPICE controlled source
+  behavioural: a SPICE source defined by an expression rather than a fixed gain
   attempt: one evaluation of a declared channel simulation
   bridge: a connection whose removal separates two vertices, or a passive joining two source ports
   connectivity: which source contacts are electrically joined
@@ -323,7 +329,7 @@ general:
   - all any array attachment base binding body boolean box bucket budget byte candidate cell chain child
   - character code column command comment content context count data declaration definition descriptor element
   - entry error event expression field file first format graph grid hash index input item key
-  - kind label last level line list location log map mapping member message metadata method mode name
+  - keyword letter layout bracket assignment kind label last level line list location log map mapping member message metadata method mode name
   - namespace number option options order output owner package parent part pattern payload piece
   - plan policy prefix progress record request rest result root row schema selection
   - selector series source state status table text title token tree type unit validation value
