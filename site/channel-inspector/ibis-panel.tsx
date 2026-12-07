@@ -17,8 +17,8 @@ interface InlineModel {
 }
 
 /** Read only data embedded in Circuit JSON. No URL is requested. */
-function inlineModel(url: string): InlineModel {
-  if (!isInlineIbis(url)) return {}
+function inlineModel(url: string | undefined): InlineModel {
+  if (url === undefined || !isInlineIbis(url)) return {}
   try {
     return { document: parseIbis(readInlineIbis(url)!) }
   } catch (cause) {
@@ -27,8 +27,8 @@ function inlineModel(url: string): InlineModel {
 }
 
 /** Decode the original bytes of an embedded model without contacting the network. */
-export function readInlineIbis(url: string): string | undefined {
-  if (!isInlineIbis(url)) return
+export function readInlineIbis(url: string | undefined): string | undefined {
+  if (url === undefined || !isInlineIbis(url)) return
   const comma = url.indexOf(",")
   const source = decodeURIComponent(url.slice(comma + 1))
   if (!url.slice(0, comma).endsWith(";base64")) return source
