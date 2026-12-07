@@ -3,7 +3,11 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { convertIbisModelToSpice, parseIbis } from "@tscircuit/ibis-to-spice"
 import { cloneCircuitJson } from "../../../src/board"
-import { compileBuffers, validateIbisSources } from "../../../src/buffers"
+import {
+  compileBuffers,
+  packageRails,
+  validateIbisSources,
+} from "../../../src/buffers"
 import { rootScope } from "../../../src/kernel"
 import {
   generalDeclarations,
@@ -136,8 +140,10 @@ test("package die rails preserve every pin package at the typical corner", async
         assert.ok(converted.source.includes(`CPKG${i}b PKGL${i} `))
         const modelName = pin.model.toLowerCase()
         if (modelName === "power" || modelName === "gnd") {
-          // The die rail follows its package branch instead of an ideal bias source.
-          assert.ok(converted.source.includes(`VPKG${i} PKGL${i} DIE${i} 0`))
+          const rail = packageRails(converted.metadata).railPins.find(
+            ({ subcircuitPort }) => subcircuitPort === terminal,
+          )
+          assert.equal(rail?.dieNode, `PKGL${i}`)
           assert.ok(!converted.source.includes(`VDIE${i} `))
         }
       }

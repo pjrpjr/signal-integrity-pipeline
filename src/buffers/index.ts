@@ -10,12 +10,12 @@ export {
   validateIbisSources,
 } from "./buffers"
 export {
-  componentSubcircuit,
   DIE_RAIL_CAPACITANCE_FARADS,
   DIE_RAIL_CAPACITANCE_WARNING,
   type DieRailPair,
   dieRailPairs,
-  withDieRailElements,
+  type PackageRails,
+  packageRails,
 } from "./die-rails"
 export { edgeDurationSeconds } from "./edge-duration"
 export type {
@@ -31,17 +31,6 @@ export {
   referenceVoltages,
 } from "./inspect"
 export { captureIbisSources, loadModelSource, relativeFile } from "./source"
-export {
-  parseSpiceNetlist,
-  type SpiceElement,
-  type SpiceElementLetter,
-  type SpiceNetlist,
-  type SpiceParameters,
-  type SpiceSubcircuit,
-  sameSpiceName,
-  spiceElementWords,
-} from "./spice-netlist"
-export { spiceNumber } from "./spice-number"
 export type {
   AssemblyEntry,
   BufferModeling,

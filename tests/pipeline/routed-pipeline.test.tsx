@@ -73,44 +73,13 @@ test.skipIf(!process.env.IBIS_MODEL_DIR)(pinnedDeck, async () => {
   const result = network.getOutput().value
   assert.equal(result.evidence.geometry_wires, 2)
   assert.equal(result.evidence.sections, 1)
-  assert.equal(Buffer.byteLength(result.deck), 21962)
+  assert.equal(Buffer.byteLength(result.deck), 21718)
   assert.equal(
-    sha256(withPinnedPackageText(result.deck)),
-    "8f87541652323702215afa6cbc6b23c48b4b600f6a2758bfdf75dc77e7fef307",
+    sha256(result.deck),
+    "33648840b1e5fbcbbd0b034ac3ffa92d9c0da2fdbd40387a0118e74e1f7e1525",
     "pins vendor compilation and coupling",
   )
 })
-
-/**
- * Express the two-trace package stamps in the original deck oracle's order.
- * Die rails follow their package branches, so the oracle's ideal die sources are gone.
- */
-function withPinnedPackageText(deck: string): string {
-  const seriesNames = ["RPKG1", "LPKG1", "VPKG1", "RPKG2", "LPKG2", "VPKG2"]
-  const capacitanceNames = ["CPKG0a", "CPKG0b", "CPKG1a", "CPKG1b"]
-  const packageNames = [...seriesNames, ...capacitanceNames]
-  const lines = deck.split("\n")
-  let packageCount = 0
-  const pinned: string[] = []
-  for (let index = 0; index < lines.length; index++) {
-    if (!lines[index].startsWith("RPKG1 ")) {
-      pinned.push(lines[index])
-      continue
-    }
-    const elements = lines.slice(index, index + packageNames.length)
-    assert.deepEqual(
-      elements.map((element) => element.split(" ", 1)[0]),
-      packageNames,
-    )
-    const [r1, l1, probe1, r2, l2, probe2, c0a, c0b, c1a, c1b] = elements
-    packageCount++
-    pinned.push(c0a, c0b, r1, l1, probe1, c1a, c1b, r2, l2, probe2)
-    index += packageNames.length - 1
-  }
-  assert.equal(packageCount, 4)
-  assert.ok(!deck.includes(".vdie"))
-  return pinned.join("\n")
-}
 
 /** Synthetic engine protocol only; native evidence lives in channel-transient-analysis.test.tsx. */
 const synthetic: SolverContext = {
@@ -283,8 +252,8 @@ testWithInverter("driver lead-in fits the default capture", async () => {
   )
   const deck = solver.stageOutput("ChannelNetworkAssemblySolver").value[0]
   assert.equal(
-    sha256(withPinnedPackageText(deck.deck)),
-    "bdb37a35a837583123f4cb0b45b5d96b68ffe9f45d8b5b381999d52675b63e21",
+    sha256(deck.deck),
+    "ef00ef3751140c83a142580b00975106bf57617162723001e98372ee70459c41",
     "default two-trace deck pins the single skin multiport realization",
   )
   const values = driverWeights(deck.deck)

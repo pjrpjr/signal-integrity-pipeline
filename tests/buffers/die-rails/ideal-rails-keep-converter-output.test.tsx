@@ -2,7 +2,7 @@ import { test } from "bun:test"
 import assert from "node:assert/strict"
 import { convertIbisModelToSpice } from "@tscircuit/ibis-to-spice"
 import { createNativeSolver } from "../../../src/adapters"
-import { withPackageDieRails } from "../../../src/buffers/die-rails"
+import { withAssumedDieDecoupling } from "../../../src/buffers/die-rails"
 import { RoutedPipelineSolver } from "../../../src/pipeline"
 import { modelRunDefinition } from "../../../src/simulation"
 import { renderSsnByteLane } from "../../fixtures/ssn-byte-lane"
@@ -36,13 +36,7 @@ test("omitted and zero-valued packages add no die rail capacitance or warnings",
   )
   const ideal = convertIbisModelToSpice(idealBytes, definition, run)
   for (const result of [omitted, ideal]) {
-    const { source, warnings } = withPackageDieRails(result)
-    assert.equal(source, result.source)
-    assert.deepEqual(
-      warnings,
-      result.warnings.filter(
-        (warning) => !warning.includes("Die voltage sources bias"),
-      ),
-    )
+    assert.deepEqual(withAssumedDieDecoupling(result), result)
+    assert.ok(!result.source.includes("VDIE"))
   }
 })
