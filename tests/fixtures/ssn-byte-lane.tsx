@@ -1,0 +1,202 @@
+import { simulation } from "@tscircuit/core"
+import { Fragment, type JSX } from "react"
+import type { TransientChannelSimulationPlanInput } from "../../src/pipeline"
+import { renderCoreSignals } from "../support/core-render"
+import { source as switchingIbis } from "./switching"
+
+/** Eight data lanes, like one DDR byte lane. */
+export const SSN_LANE_COUNT = 8
+const LANE_COUNT = SSN_LANE_COUNT
+const BIT_RATE = "800Mbps"
+/** Pad-to-pad length and spacing of the straight top-layer data traces. */
+const TRACE_LENGTH_MM = 25
+const LANE_PITCH_MM = 0.8
+const TRACE_WIDTH_MM = 0.2
+/** Keep the supply and ground pads outside the data channel. */
+const RAIL_PAD_OFFSET_MM = 4
+const GROUND_PIN = "9"
+const POWER_PIN = "10"
+
+const lanes = Array.from({ length: LANE_COUNT }, (_, index) => ({
+  pin: String(index + 1),
+  name: `DQ${index}`,
+  y: (index - (LANE_COUNT - 1) / 2) * LANE_PITCH_MM,
+}))
+const pads = [
+  ...lanes,
+  { pin: GROUND_PIN, name: "GND", y: -RAIL_PAD_OFFSET_MM },
+  { pin: POWER_PIN, name: "VDD", y: RAIL_PAD_OFFSET_MM },
+]
+const pinLabels = Object.fromEntries(pads.map(({ pin, name }) => [pin, name]))
+const references = {
+  pullup: "VDD",
+  pulldown: "GND",
+  powerClamp: "VDD",
+  groundClamp: "GND",
+}
+const asset = {
+  project_relative_path: "ssn-byte-lane.ibs",
+  url: "./ssn-byte-lane.ibs",
+  mimetype: "text/plain",
+}
+
+// Reuse the original 1.5 V switching tables and give the power and ground pins
+// nonzero package resistance and inductance so the die nodes are observable.
+const byteLaneIbis = switchingIbis
+  .replace("R_pkg 0 0 0", "R_pkg 0.05 0.05 0.05")
+  .replace("L_pkg 0 0 0", "L_pkg 0.5n 0.5n 0.5n")
+  .replace(
+    "1 DQ driver\n2 VDD POWER\n3 VSS GND",
+    `${lanes.map(({ pin, name }) => `${pin} ${name} data`).join("\n")}
+${GROUND_PIN} GND GND
+${POWER_PIN} VDD POWER
+[Model Selector] data
+driver Data output
+receiver Data input`,
+  )
+  .replace(
+    "[End]",
+    `[Model] receiver
+Model_type Input
+C_comp 1p 1p 1p
+[Voltage Range] 1.5 1.5 1.5
+[End]`,
+  )
+
+/** One end of the byte lane shares a package supply and ground across all eight data pins. */
+function ByteLaneChip({
+  name,
+  x,
+}: {
+  name: "TX" | "RX"
+  x: number
+}): JSX.Element {
+  let model = "driver"
+  if (name === "RX") model = "receiver"
+  return (
+    <>
+      <chip
+        name={name}
+        pcbX={x}
+        pinLabels={pinLabels}
+        connections={{ GND: "net.GND", VDD: "net.VDD" }}
+        footprint={
+          <footprint>
+            {pads.map(({ pin, y }) => (
+              <Fragment key={pin}>
+                <smtpad
+                  portHints={[`pin${pin}`]}
+                  pcbX={0}
+                  pcbY={y}
+                  width={0.4}
+                  height={0.4}
+                  shape="rect"
+                />
+              </Fragment>
+            ))}
+          </footprint>
+        }
+      />
+      <via
+        name={`GND_${name}`}
+        pcbX={x}
+        pcbY={-RAIL_PAD_OFFSET_MM}
+        fromLayer="top"
+        toLayer="bottom"
+        holeDiameter={0.15}
+        outerDiameter={0.3}
+        connectsTo={`.${name} > .GND`}
+      />
+      <simulation.ibismodel
+        componentRef={`.${name}`}
+        ibisModelAsset={asset}
+        ibisComponentName="fixture"
+        ibisPinNameToPortLabel={pinLabels}
+        ibisPinNameToModelName={Object.fromEntries(
+          lanes.map(({ pin }) => [pin, model]),
+        )}
+        ibisPinNameToReferencePortLabels={Object.fromEntries(
+          lanes.map(({ pin }) => [pin, references]),
+        )}
+      />
+    </>
+  )
+}
+
+/** Drive the first lanes with a shared bit pattern and park the remaining lanes low. */
+export interface SsnByteLaneOptions {
+  /** How many lanes, from DQ0 upward, toggle together (0 to 8, default 8). */
+  switchingLaneCount?: number
+  /** Bits every switching lane sends at the same time (default "0101"). */
+  pattern?: string
+}
+
+/** Render straight top-layer traces above a common ground plane. */
+export default function SsnByteLane({
+  switchingLaneCount = LANE_COUNT,
+  pattern = "0101",
+}: SsnByteLaneOptions): JSX.Element {
+  return (
+    <board
+      width={32}
+      height={12}
+      layers={4}
+      thickness={1.6}
+      fabricatorPreset="jlcpcb_standard"
+      schematicDisabled
+      routeRemaining={false}
+      isViaInPadAllowed
+    >
+      <ByteLaneChip name="TX" x={-TRACE_LENGTH_MM / 2} />
+      <ByteLaneChip name="RX" x={TRACE_LENGTH_MM / 2} />
+      <net name="GND" />
+      <net name="VDD" />
+      <copperpour name="RETURN" layer="inner1" connectsTo="net.GND" unbroken />
+      <trace
+        from=".TX > .VDD"
+        to=".RX > .VDD"
+        pcbPath={[".TX > .VDD", ".RX > .VDD"]}
+      />
+      {lanes.map(({ name }) => (
+        <Fragment key={name}>
+          <trace
+            from={`.TX > .${name}`}
+            to={`.RX > .${name}`}
+            pcbPath={[`.TX > .${name}`, `.RX > .${name}`]}
+            width={TRACE_WIDTH_MM}
+          />
+        </Fragment>
+      ))}
+      <simulation.pcbtransientchannelsimulation
+        name="BYTE_LANE"
+        bitRate={BIT_RATE}
+      >
+        {lanes.map(({ name }, index) => {
+          let lanePattern = "0"
+          if (index < switchingLaneCount) lanePattern = pattern
+          return (
+            <Fragment key={name}>
+              <simulation.pcbdriverreceiverchannel
+                name={name}
+                driverRef={`.TX > .${name}`}
+                receiverRef={`.RX > .${name}`}
+                pattern={lanePattern}
+              />
+            </Fragment>
+          )
+        })}
+      </simulation.pcbtransientchannelsimulation>
+    </board>
+  )
+}
+
+/** Supply the core-rendered board and its in-repo models for native simulation. */
+export async function renderSsnByteLane(
+  options: SsnByteLaneOptions = {},
+): Promise<TransientChannelSimulationPlanInput> {
+  return {
+    circuitJson: await renderCoreSignals(<SsnByteLane {...options} />),
+    ibisSources: { [asset.project_relative_path]: byteLaneIbis },
+    captureDrivers: true,
+  }
+}
