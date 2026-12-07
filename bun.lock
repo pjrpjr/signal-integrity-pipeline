@@ -9,7 +9,7 @@
         "@noble/hashes": "1.8.0",
         "@stdlib/math": "0.4.1",
         "@tscircuit/circuit-json-util": "https://pkg.pr.new/tscircuit/circuit-json-util/@tscircuit/circuit-json-util@d22d831fdbacb9e130b288da4e0f9e06b57e203e",
-        "@tscircuit/ibis-to-spice": "https://api.github.com/repos/tscircuit/ibis-to-spice/tarball/fc30a4fde5e431535be33728f13aa9d103045cc7",
+        "@tscircuit/ibis-to-spice": "https://api.github.com/repos/tscircuit/ibis-to-spice/tarball/373c4207bb85051e909ff684f856185519bd37f1",
         "@tscircuit/solver-utils": "https://pkg.pr.new/tscircuit/solver-utils/@tscircuit/solver-utils@127f17012c7c391005254993864b26801f418249",
         "circuit-json-to-connectivity-map": "0.0.35",
         "format-si-unit": "0.0.12",
@@ -425,7 +425,7 @@
 
     "@tscircuit/footprinter": ["@tscircuit/footprinter@0.0.451", "", { "dependencies": { "@tscircuit/mm": "0.0.8", "zod": "3.25.76" }, "peerDependencies": { "circuit-json": "0.0.552" } }, "sha512-Rpafg5M3Ovp/WrnNxMu5K2CJcWaK7TS3YFkbHULh6c/4nZbl8amTG7qUg9RmQ8iMiDN+XloP/jyyrbkjK+in3A=="],
 
-    "@tscircuit/ibis-to-spice": ["@tscircuit/ibis-to-spice@https://api.github.com/repos/tscircuit/ibis-to-spice/tarball/fc30a4fde5e431535be33728f13aa9d103045cc7", { "dependencies": { "@noble/hashes": "1.8.0", "fflate": "0.8.2" }, "bin": { "ibis-to-spice": "cli.mjs" } }, "sha512-l37B58cckVIxKFUluJY8/mLdtKEzhfXWv0TPp5ZwD59aVVkwhc3+Y6fK7+ztNfXY6a2jfaUjWYOzxvlieq6VBA=="],
+    "@tscircuit/ibis-to-spice": ["@tscircuit/ibis-to-spice@https://api.github.com/repos/tscircuit/ibis-to-spice/tarball/373c4207bb85051e909ff684f856185519bd37f1", { "dependencies": { "@noble/hashes": "1.8.0", "fflate": "0.8.2" }, "bin": { "ibis-to-spice": "cli.mjs" } }, "sha512-jIjtgrNqESiZ4fNVsSXQLUGGeID/7syJFw5JoMN5hzNScE8fEf99uXJ+cWBA/d4MDWH7H5AIx+xHQm72YjByIw=="],
 
     "@tscircuit/image-utils": ["@tscircuit/image-utils@0.0.10", "", { "dependencies": { "@flatten-js/core": "1.6.14", "color-diff": "1.4.0", "fast-png": "8.0.0", "svg-path-commander": "2.3.3", "transformation-matrix": "2.16.1" } }, "sha512-2ivIRhGTnMy7a0q6fm2bk/f6cv6ZVwnF7fav+ceXPkTJYOSnzijFVtN696veyCXuiU1/Ck1QiosvWwcgeBPstw=="],
 
