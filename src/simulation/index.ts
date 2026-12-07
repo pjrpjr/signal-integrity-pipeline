@@ -19,7 +19,10 @@ export {
   type ChannelNetlistStageInput,
 } from "./channel-netlist-stage"
 export { ChannelNetworkAssemblySolver } from "./channel-network-assembly"
-export { ChannelTransientAnalysisSolver } from "./channel-transient-analysis"
+export {
+  ChannelTransientAnalysisSolver,
+  routedRequest,
+} from "./channel-transient-analysis"
 export { buildConnectionGraph, findConnectionPath } from "./connection-paths"
 export {
   generalDeclarations,

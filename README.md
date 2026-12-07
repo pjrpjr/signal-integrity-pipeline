@@ -48,9 +48,10 @@ Vendor package R/L/C sits between every mapped pin and its die node, including
 mapped POWER and GND pins. Die power and ground reach the board rails only
 through those package branches, so outputs that switch together pull the die
 supply down and lift the die ground (simultaneous switching noise). IBIS 4.x
-declares no on-die rail capacitance, so each die power and ground pair gets an
-assumed 100 pF capacitor (`DIE_RAIL_CAPACITANCE_FARADS`), stated in the assembly
-warnings; each pad's C_comp stays between the pad and its pulldown reference.
+declares no on-die rail capacitance, so a die rail pair fed through package inductance receives an assumed 100 pF
+capacitor (`DIE_RAIL_CAPACITANCE_FARADS`) to stabilize the transient solve. The
+assembly warnings report this model value. Each pad's C_comp remains between
+the pad and its pulldown reference.
 Map at least one POWER and one GND pin per driver, or its die rails follow the
 board rails directly.
 

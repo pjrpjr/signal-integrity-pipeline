@@ -12,8 +12,9 @@ const SOURCE = [
   "XBUF0 PAD0 DIE1 DIE2 DIE3 DIE4 BUFFER",
   ...["1", "2", "3", "4"].flatMap((rail) => [
     `RPKG${rail} REF${rail} PKGR${rail} 0.05`,
+    `LPKG${rail} PKGR${rail} PKGL${rail} 5e-10`,
     `VDIE${rail} DIE${rail} 0 1.5`,
-    `VPKG${rail} PKGR${rail} DIE${rail} 0`,
+    `VPKG${rail} PKGL${rail} DIE${rail} 0`,
   ]),
   ".ends COMPONENT",
   ".subckt BUFFER PAD PU_REF PD_REF PC_REF GC_REF",

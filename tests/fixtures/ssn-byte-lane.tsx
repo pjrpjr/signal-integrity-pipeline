@@ -16,6 +16,8 @@ const TRACE_WIDTH_MM = 0.2
 const RAIL_PAD_OFFSET_MM = 4
 const GROUND_PIN = "9"
 const POWER_PIN = "10"
+const CLAMP_PIN = "11"
+const CLAMP_LABEL = "CLAMP"
 
 const lanes = Array.from({ length: LANE_COUNT }, (_, index) => ({
   pin: String(index + 1),
@@ -67,22 +69,39 @@ C_comp 1p 1p 1p
 function ByteLaneChip({
   name,
   x,
+  sharedClamp,
 }: {
   name: "TX" | "RX"
   x: number
+  sharedClamp: boolean
 }): JSX.Element {
   let model = "driver"
   if (name === "RX") model = "receiver"
+  const chipPads = [...pads]
+  const chipLabels = { ...pinLabels }
+  const chipReferences = { ...references }
+  const connections: Record<string, string> = { GND: "net.GND", VDD: "net.VDD" }
+  if (sharedClamp) {
+    chipPads.push({
+      pin: CLAMP_PIN,
+      name: CLAMP_LABEL,
+      y: RAIL_PAD_OFFSET_MM + 1,
+    })
+    chipLabels[CLAMP_PIN] = CLAMP_LABEL
+    chipReferences.powerClamp = CLAMP_LABEL
+    chipReferences.groundClamp = CLAMP_LABEL
+    connections[CLAMP_LABEL] = "net.VDD"
+  }
   return (
     <>
       <chip
         name={name}
         pcbX={x}
-        pinLabels={pinLabels}
-        connections={{ GND: "net.GND", VDD: "net.VDD" }}
+        pinLabels={chipLabels}
+        connections={connections}
         footprint={
           <footprint>
-            {pads.map(({ pin, y }) => (
+            {chipPads.map(({ pin, y }) => (
               <Fragment key={pin}>
                 <smtpad
                   portHints={[`pin${pin}`]}
@@ -97,6 +116,13 @@ function ByteLaneChip({
           </footprint>
         }
       />
+      {sharedClamp && (
+        <trace
+          from={`.${name} > .VDD`}
+          to={`.${name} > .${CLAMP_LABEL}`}
+          pcbPath={[`.${name} > .VDD`, `.${name} > .${CLAMP_LABEL}`]}
+        />
+      )}
       <via
         name={`GND_${name}`}
         pcbX={x}
@@ -111,12 +137,12 @@ function ByteLaneChip({
         componentRef={`.${name}`}
         ibisModelAsset={asset}
         ibisComponentName="fixture"
-        ibisPinNameToPortLabel={pinLabels}
+        ibisPinNameToPortLabel={chipLabels}
         ibisPinNameToModelName={Object.fromEntries(
           lanes.map(({ pin }) => [pin, model]),
         )}
         ibisPinNameToReferencePortLabels={Object.fromEntries(
-          lanes.map(({ pin }) => [pin, references]),
+          lanes.map(({ pin }) => [pin, chipReferences]),
         )}
       />
     </>
@@ -129,12 +155,15 @@ export interface SsnByteLaneOptions {
   switchingLaneCount?: number
   /** Bits every switching lane sends at the same time (default "0101"). */
   pattern?: string
+  /** Give both clamps the same dedicated power pin. */
+  sharedClamp?: boolean
 }
 
 /** Render straight top-layer traces above a common ground plane. */
 export default function SsnByteLane({
   switchingLaneCount = LANE_COUNT,
   pattern = "0101",
+  sharedClamp = false,
 }: SsnByteLaneOptions): JSX.Element {
   return (
     <board
@@ -147,8 +176,16 @@ export default function SsnByteLane({
       routeRemaining={false}
       isViaInPadAllowed
     >
-      <ByteLaneChip name="TX" x={-TRACE_LENGTH_MM / 2} />
-      <ByteLaneChip name="RX" x={TRACE_LENGTH_MM / 2} />
+      <ByteLaneChip
+        name="TX"
+        x={-TRACE_LENGTH_MM / 2}
+        sharedClamp={sharedClamp}
+      />
+      <ByteLaneChip
+        name="RX"
+        x={TRACE_LENGTH_MM / 2}
+        sharedClamp={sharedClamp}
+      />
       <net name="GND" />
       <net name="VDD" />
       <copperpour name="RETURN" layer="inner1" connectsTo="net.GND" unbroken />
@@ -194,9 +231,20 @@ export default function SsnByteLane({
 export async function renderSsnByteLane(
   options: SsnByteLaneOptions = {},
 ): Promise<TransientChannelSimulationPlanInput> {
+  let ibis = byteLaneIbis
+  if (options.sharedClamp === true)
+    ibis = ibis
+      .replace(
+        "[Model Selector]",
+        `${CLAMP_PIN} ${CLAMP_LABEL} POWER\n[Model Selector]`,
+      )
+      .replaceAll(
+        "[Voltage Range] 1.5 1.5 1.5",
+        "[Voltage Range] 1.5 1.5 1.5\n[GND Clamp Reference] 1.5 1.5 1.5\n[POWER Clamp Reference] 1.5 1.5 1.5",
+      )
   return {
     circuitJson: await renderCoreSignals(<SsnByteLane {...options} />),
-    ibisSources: { [asset.project_relative_path]: byteLaneIbis },
+    ibisSources: { [asset.project_relative_path]: ibis },
     captureDrivers: true,
   }
 }

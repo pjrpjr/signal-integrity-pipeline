@@ -19,21 +19,18 @@ const RAIL_PORT_PAIRS = [
 /** SPICE ground. */
 const GROUND_NODE = "0"
 /**
- * Assumed on-die decoupling between each die power and die ground pair, about
- * what one I/O bank's own decoupling gives. IBIS 4.x declares no on-die rail
- * capacitance, and the C_comp of each pad already sits from the pad to its
- * pulldown reference, so it is not reused here. Without some capacitance a die
- * rail fed only through package inductance stops ngspice ("timestep too small").
+ * Numerical stabilization value for inductive die rails. IBIS 4.x supplies
+ * no measured die-rail capacitance. Pad C_comp is already stamped separately.
  */
 export const DIE_RAIL_CAPACITANCE_FARADS = 100e-12
-/** The converter's warning about the ideal die bias sources that this module removes. */
+/** The converter's warning about ideal die bias sources. */
 const DIE_BIAS_WARNING =
   "Vendor package parasitics applied. Die voltage sources bias rail branches with DC resistance."
-/** What sets the die rail voltage once those sources are gone. */
+/** The assembly warning when package biases are removed. */
 const PACKAGE_DIE_RAIL_WARNING =
-  "Vendor package parasitics applied. Die power and ground reach the board rails only through their package power and ground branches, so the board supply sets each die rail voltage through its branch."
+  "Removed ideal die bias sources from pullup, pulldown and clamp rails; those die rails follow their board connections through the package."
 /** States the assumed die rail capacitance in the assembly evidence. */
-const DIE_RAIL_CAPACITANCE_WARNING = `Assumed ${DIE_RAIL_CAPACITANCE_FARADS} F of on-die decoupling between each die power and die ground pair; IBIS 4.x declares none.`
+export const DIE_RAIL_CAPACITANCE_WARNING = `Assumed ${DIE_RAIL_CAPACITANCE_FARADS} F of on-die decoupling across inductive package rail pairs; IBIS 4.x declares none.`
 
 /** Die power and die ground nodes of a pullup/pulldown or clamp pair, shared by one or more die buffers. */
 export interface DieRailPair {
@@ -45,6 +42,8 @@ export interface DieRailPair {
 export interface PackageDieRails {
   source: string
   warnings: string[]
+  /** Names of stabilization capacitors stamped by this transform. */
+  dieRailCapacitorNames: string[]
 }
 
 /** The subcircuit no other subcircuit instantiates: the converted component. */
@@ -96,7 +95,6 @@ function instanceRailPairs({
     const power = instanceNode({ instance, definition, ports: ports.power })
     const ground = instanceNode({ instance, definition, ports: ports.ground })
     if (power === undefined || ground === undefined) continue
-    if (sameSpiceName(power, ground)) continue
     pairs.push({ power, ground })
   }
   return pairs
@@ -107,7 +105,7 @@ function instanceRailPairs({
  * nodes, read through each buffer subcircuit's reference ports: PU_REF/PD_REF
  * and PC_REF/GC_REF, or VDD/VSS. Capacitance plays no part.
  */
-export function dieRailPairs(netlist: SpiceNetlist): DieRailPair[] {
+function bufferRailPairs(netlist: SpiceNetlist): DieRailPair[] {
   const pairs: DieRailPair[] = []
   for (const instance of componentSubcircuit(netlist).elements) {
     if (instance.letter !== "X") continue
@@ -123,6 +121,34 @@ export function dieRailPairs(netlist: SpiceNetlist): DieRailPair[] {
   return pairs
 }
 
+/** Distinct power-to-return pairs. A shared clamp node still has a rail identity. */
+export function dieRailPairs(netlist: SpiceNetlist): DieRailPair[] {
+  return bufferRailPairs(netlist).filter(
+    ({ power, ground }) => !sameSpiceName(power, ground),
+  )
+}
+
+/** Die-side nodes of the converter's series package inductors. */
+function inductiveDieNodes(component: SpiceSubcircuit): Set<string> {
+  const terminals = new Set(component.ports.map((port) => port.toLowerCase()))
+  const nodes = new Set<string>()
+  for (const element of component.elements) {
+    if (!element.name.toUpperCase().startsWith("LPKG")) continue
+    if (!(element.value !== undefined && element.value > 0)) continue
+    const node = element.nodes[1].toLowerCase()
+    if (!terminals.has(node)) nodes.add(node)
+  }
+  // Resistive branches may end in a zero-volt package sensor, followed by
+  // the die node. Inductor-only branches already end directly at the die.
+  for (const element of component.elements) {
+    if (element.letter !== "V") continue
+    if (!element.name.toUpperCase().startsWith("VPKG")) continue
+    if (nodes.has(element.nodes[0].toLowerCase()))
+      nodes.add(element.nodes[1].toLowerCase())
+  }
+  return nodes
+}
+
 /** True when the element is a voltage source from a die rail node to SPICE ground. */
 function isDieBiasSource({
   element,
@@ -132,48 +158,53 @@ function isDieBiasSource({
   railNodes: readonly string[]
 }): boolean {
   if (element.letter !== "V") return false
+  if (!element.name.toUpperCase().startsWith("VDIE")) return false
   const [positive, negative] = element.nodes
   if (!sameSpiceName(negative, GROUND_NODE)) return false
   return railNodes.some((node) => sameSpiceName(node, positive))
 }
 
 /** Source lines of the converter's ideal die bias sources. */
-function dieBiasLines(netlist: SpiceNetlist): Set<number> {
-  const railNodes = dieRailPairs(netlist).flatMap(({ power, ground }) => [
+function dieBiasElements(netlist: SpiceNetlist): SpiceElement[] {
+  const railNodes = bufferRailPairs(netlist).flatMap(({ power, ground }) => [
     power,
     ground,
   ])
-  const lines = new Set<number>()
-  for (const element of componentSubcircuit(netlist).elements) {
-    if (!isDieBiasSource({ element, railNodes })) continue
-    for (let line = element.firstLine; line <= element.lastLine; line++)
-      lines.add(line)
-  }
-  return lines
+  return componentSubcircuit(netlist).elements.filter((element) =>
+    isDieBiasSource({ element, railNodes }),
+  )
 }
 
-/** Source lines `from` up to `to`, without the removed ones. */
-function keptLines({
-  lines,
+/** Edit only the selected component elements, preserving the other source lines. */
+export function withDieRailElements({
+  source,
+  component,
   removed,
-  from,
-  to,
+  added,
 }: {
-  lines: readonly string[]
-  removed: ReadonlySet<number>
-  from: number
-  to: number
-}): string[] {
-  return lines.slice(from, to).filter((_, i) => !removed.has(from + i))
+  source: string
+  component: SpiceSubcircuit
+  removed: readonly SpiceElement[]
+  added: readonly string[]
+}): string {
+  const omitted = new Set<number>()
+  for (const element of removed) {
+    for (let line = element.firstLine; line <= element.lastLine; line++)
+      omitted.add(line)
+  }
+  return source
+    .split("\n")
+    .flatMap((line, index) => {
+      if (omitted.has(index)) return []
+      if (index === component.endLine) return [...added, line]
+      return [line]
+    })
+    .join("\n")
 }
 
 /**
- * Route die power and ground through the vendor package instead of ideal rails.
- * Drop the converter's ideal die bias sources (voltage sources from a die rail
- * node to ground), so each die rail reaches its board rail only through its
- * power or ground ball's package R/L/C, and join each die power and ground pair
- * with the assumed `DIE_RAIL_CAPACITANCE_FARADS`. The buffers keep the
- * converter's C_comp from each pad to its pulldown reference.
+ * Remove converter bias sources from each pullup, pulldown and clamp rail.
+ * Add the assumed decoupling only across pairs fed by package inductance.
  */
 export function withPackageDieRails({
   source,
@@ -183,24 +214,24 @@ export function withPackageDieRails({
   warnings: readonly string[]
 }): PackageDieRails {
   const netlist = parseSpiceNetlist(source)
-  const removed = dieBiasLines(netlist)
-  const capacitors = dieRailPairs(netlist).map(
-    ({ power, ground }, index) =>
-      `CDIE${index} ${power} ${ground} ${DIE_RAIL_CAPACITANCE_FARADS}`,
+  const component = componentSubcircuit(netlist)
+  const removed = dieBiasElements(netlist)
+  const inductive = inductiveDieNodes(component)
+  const pairs = dieRailPairs(netlist).filter(
+    ({ power, ground }) =>
+      inductive.has(power.toLowerCase()) || inductive.has(ground.toLowerCase()),
   )
-  const end = componentSubcircuit(netlist).endLine
-  const lines = source.split("\n")
-  const replaced = warnings.map((warning) => {
-    if (warning === DIE_BIAS_WARNING) return PACKAGE_DIE_RAIL_WARNING
-    return warning
-  })
-  if (capacitors.length > 0) replaced.push(DIE_RAIL_CAPACITANCE_WARNING)
+  const dieRailCapacitorNames = pairs.map((_, index) => `CDIE${index}`)
+  const added = pairs.map(
+    ({ power, ground }, index) =>
+      `${dieRailCapacitorNames[index]} ${power} ${ground} ${DIE_RAIL_CAPACITANCE_FARADS}`,
+  )
+  const replaced = warnings.filter((warning) => warning !== DIE_BIAS_WARNING)
+  if (removed.length > 0) replaced.push(PACKAGE_DIE_RAIL_WARNING)
+  if (added.length > 0) replaced.push(DIE_RAIL_CAPACITANCE_WARNING)
   return {
-    source: [
-      ...keptLines({ lines, removed, from: 0, to: end }),
-      ...capacitors,
-      ...keptLines({ lines, removed, from: end, to: lines.length }),
-    ].join("\n"),
+    source: withDieRailElements({ source, component, removed, added }),
     warnings: replaced,
+    dieRailCapacitorNames,
   }
 }
