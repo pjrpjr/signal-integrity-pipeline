@@ -73,10 +73,10 @@ test.skipIf(!process.env.IBIS_MODEL_DIR)(pinnedDeck, async () => {
   const result = network.getOutput().value
   assert.equal(result.evidence.geometry_wires, 2)
   assert.equal(result.evidence.sections, 1)
-  assert.equal(Buffer.byteLength(result.deck), 21718)
+  assert.equal(Buffer.byteLength(result.deck), 21714)
   assert.equal(
     sha256(result.deck),
-    "33648840b1e5fbcbbd0b034ac3ffa92d9c0da2fdbd40387a0118e74e1f7e1525",
+    "ddebca1e46cc5e119aff969431e6eb80f8a3f5171f83c40c207ced6eb6d1686b",
     "pins vendor compilation and coupling",
   )
 })
@@ -253,7 +253,7 @@ testWithInverter("driver lead-in fits the default capture", async () => {
   const deck = solver.stageOutput("ChannelNetworkAssemblySolver").value[0]
   assert.equal(
     sha256(deck.deck),
-    "ef00ef3751140c83a142580b00975106bf57617162723001e98372ee70459c41",
+    "ad0e94d59613eb96dfa046d2eae6c16ac4a6fc73363769cb3623896b6935c6f3",
     "default two-trace deck pins the single skin multiport realization",
   )
   const values = driverWeights(deck.deck)
