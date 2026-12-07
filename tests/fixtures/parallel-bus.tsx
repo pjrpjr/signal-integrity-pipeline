@@ -117,7 +117,9 @@ function BusPart({
 export function ParallelBus({
   children,
   simulationName,
+  pattern = "01",
   neighbourPattern,
+  seed,
   driverDisabled,
   driverBitRate,
   aggressorPattern,
@@ -126,7 +128,10 @@ export function ParallelBus({
 }: {
   children?: React.ReactNode
   simulationName?: string
-  neighbourPattern?: "1"
+  pattern?: string
+  neighbourPattern?: string
+  /** One PRBS seed shared by both declared channels. */
+  seed?: number
   driverDisabled?: boolean
   driverBitRate?: string
   aggressorPattern?: string
@@ -171,7 +176,8 @@ export function ParallelBus({
           receiverRef=".RX > .DQ0"
           driverDisabled={driverDisabled}
           bitRate={driverBitRate}
-          pattern="01"
+          pattern={pattern}
+          seed={seed}
         />
         {neighbourPattern && (
           <simulation.pcbdriverreceiverchannel
@@ -179,6 +185,7 @@ export function ParallelBus({
             driverRef=".TX > .DQ1"
             receiverRef=".RX > .DQ1"
             pattern={neighbourPattern}
+            seed={seed}
           />
         )}
       </simulation.pcbtransientchannelsimulation>

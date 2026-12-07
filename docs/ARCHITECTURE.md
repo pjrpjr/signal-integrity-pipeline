@@ -23,7 +23,7 @@ Planning validates the package matrices for the mapped pins and records any capa
 The package uses one branch for each merged rail pin group. Multiple board pins in a group must already share a board node. Rail branches with zero DC resistance use the board bias. The die clamp biases a rail behind nonzero series resistance. Scalar shunt capacitance uses the buffer’s pulldown reference, and a coupled package with separate ground banks uses circuit ground for its shared matrix reference.
 The internal `ChannelNetlistSolver` uses the planner's lowered experiment for timing, allocates SPICE nodes and compiles one IBIS model per step through `@tscircuit/ibis-to-spice`. It publishes the node map, ideal electrical elements and compiled buffers with the IBIS assembly evidence.
 `ChannelNetworkAssemblySolver` uses the copper geometry, extracted RLGC matrices and channel netlist to assemble a coupled ladder with via and oblique corrections and emit a SPICE deck.
-When the input declares `powerDelivery`, `simulation/power-delivery.ts` removes the converter's ideal die sources (`VDIE<n>`), adds the on-die capacitance inside each IBIS instance, and connects every rail ball through its via to a lumped plane fed by decoupling capacitors and the regulator at the declared supply node. Ground balls reach board ground (node 0) through their vias; the ground plane itself stays ideal.
+When the input declares `powerDelivery`, `simulation/power-delivery.ts` keeps the package die rails from `buffers/die-rails.ts`, optionally adds extra on-die decoupling across each die rail pair, and connects every rail ball through its via to a lumped plane fed by decoupling capacitors and the regulator at the declared supply node. Ground balls reach board ground (node 0) through their vias; the ground plane itself stays ideal.
 `ChannelTransientAnalysisSolver` invokes ngspice through the injected solver port and publishes complete raw-vector captures.
 
 ```mermaid
@@ -36,10 +36,10 @@ flowchart LR
   traceContacts --> groups["simulation: ideal source groups"]
   groups --> receiverPaths["pipeline: routed receiver paths"]
   sections --> fields["rlgc: quasi-TEM cross-sections and pair screening"]
-  receiverPaths --> netlist["buffers + simulation: channel netlist, including IBIS models, pin packages, ideal die rails, probes and sources"]
+  receiverPaths --> netlist["buffers + simulation: channel netlist, including IBIS models, pin packages, package die rails, probes and sources"]
   modelSources --> netlist
   sections --> network["simulation: coupled ladders, via and oblique corrections, one deck"]
-  delivery["optional power-delivery network input"] --> pdn["simulation: power-delivery deck replaces ideal die sources with die capacitance, ball vias, plane, decoupling and regulator"]
+  delivery["optional power-delivery network input"] --> pdn["simulation: power-delivery deck puts ball vias, plane, decoupling and regulator behind the package rail balls"]
   pdn --> network
   fields --> network
   netlist --> network

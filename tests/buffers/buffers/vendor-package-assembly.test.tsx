@@ -93,7 +93,7 @@ async function fixture(
   return { bytes, file, declarations }
 }
 
-test("ideal die rails preserve every pin package at the typical corner", async () => {
+test("package die rails preserve every pin package at the typical corner", async () => {
   for (const differential of [false, true]) {
     const { bytes, file, declarations } = await fixture(differential)
     const document = parseIbis(new TextDecoder().decode(bytes))
@@ -136,14 +136,9 @@ test("ideal die rails preserve every pin package at the typical corner", async (
         assert.ok(converted.source.includes(`CPKG${i}b PKGL${i} `))
         const modelName = pin.model.toLowerCase()
         if (modelName === "power" || modelName === "gnd") {
-          const buffer = document.getBuffer(converted.metadata.pins[0].model)
-          let voltage = (buffer.pulldownReference ?? [0, 0, 0])[0]
-          if (modelName === "power") {
-            const range = buffer.pullupReference ?? buffer.voltage
-            assert.ok(range)
-            voltage = range[0]
-          }
-          assert.ok(converted.source.includes(`VDIE${i} DIE${i} 0 ${voltage}`))
+          // The die rail follows its package branch instead of an ideal bias source.
+          assert.ok(converted.source.includes(`VPKG${i} PKGL${i} DIE${i} 0`))
+          assert.ok(!converted.source.includes(`VDIE${i} `))
         }
       }
       // Renaming only package nodes must preserve the converter's rail references and KU/KD.

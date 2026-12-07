@@ -1,4 +1,5 @@
 import type { SourcePortId } from "../board"
+import { dieRailPairs } from "../buffers"
 import type { ChannelNetlist } from "./channel-netlist"
 import { fail } from "./diagnostics"
 import { spiceSubcircuitHeader, spiceWords } from "./spice-header"
@@ -20,10 +21,11 @@ export interface DecouplingCapacitorGroup {
  */
 export interface PowerDeliveryNetwork {
   /**
-   * On-die capacitance between each buffer's die power and die ground, with its series resistance.
-   * IBIS 4.x files omit it, yet without it the package inductance would feed a node that stores no charge.
+   * Extra on-die decoupling between each die power and die ground, with its series resistance.
+   * It sits in parallel with the buffers' summed C_comp, which the die rails always carry.
+   * IBIS 4.x files declare no other on-die capacitance; omit this to keep only C_comp.
    */
-  die: { capacitanceF: number; resistanceOhm: number }
+  die?: { capacitanceF: number; resistanceOhm: number }
   regulator: { resistanceOhm: number; inductanceH: number }
   plane: {
     capacitanceF: number
@@ -39,22 +41,15 @@ export interface PowerDeliveryNetwork {
 /** Compiled buffers as the channel netlist publishes them. */
 type NetlistModels = ChannelNetlist["models"]
 
-/** SPICE lines, rail node overrides and die probes that replace ideal die rails with a board PDN. */
+/** SPICE lines, rail node overrides and die probes that put a board PDN behind the package rail balls. */
 export interface PowerDeliveryDeck {
-  /** Compiled buffers whose die rails follow their package into the board. */
+  /** Compiled buffers, with the extra on-die decoupling when the network declares it. */
   models: NetlistModels
   /** Board-side node for each rail port, behind its ball via. */
   railNodes: Record<SourcePortId, SpiceNodeName>
   lines: string[]
   probes: VoltageProbePlan[]
 }
-
-/** The converter pins each die rail with an ideal source named VDIE<n>. */
-const DIE_SOURCE_PREFIX = "VDIE"
-/** XBUF lines list the pad, then the pullup and pulldown references. */
-const BUFFER_PREFIX = "XBUF"
-const PULLUP_WORD = 2
-const PULLDOWN_WORD = 3
 
 /** Fail unless every value is finite and positive and the counts are whole numbers. */
 function validatePowerDeliveryNetwork({
@@ -64,8 +59,6 @@ function validatePowerDeliveryNetwork({
 }): void {
   const { die, regulator, plane, via, decouplingCapacitors } = network
   const values = [
-    die.capacitanceF,
-    die.resistanceOhm,
     regulator.resistanceOhm,
     regulator.inductanceH,
     plane.capacitanceF,
@@ -79,6 +72,7 @@ function validatePowerDeliveryNetwork({
       group.seriesInductanceH,
     ]),
   ]
+  if (die !== undefined) values.push(die.capacitanceF, die.resistanceOhm)
   const counts = [via.count, ...decouplingCapacitors.map((g) => g.count)]
   const positive = values.every((v) => Number.isFinite(v) && v > 0)
   const whole = counts.every((count) => Number.isInteger(count) && count > 0)
@@ -89,47 +83,26 @@ function validatePowerDeliveryNetwork({
   )
 }
 
-/** The pullup and pulldown reference terminals of the model's first buffer. */
-interface DieRailTerminals {
-  power: string
-  ground: string
-}
-
-/** Read the die rails the converter's first buffer actually uses. */
-function dieRailTerminals({
-  source,
-}: {
-  source: string
-}): DieRailTerminals | undefined {
-  const buffer = source
-    .split("\n")
-    .find((line) => line.startsWith(BUFFER_PREFIX))
-  if (buffer === undefined) return undefined
-  const words = buffer.split(" ")
-  return { power: words[PULLUP_WORD], ground: words[PULLDOWN_WORD] }
-}
-
-/**
- * Remove the converter's ideal die sources so each die rail reaches the board through its package,
- * and place the on-die capacitance between the buffer's die power and die ground.
- */
-function withPackagedDie({
+/** Place the extra on-die decoupling between every die power and die ground pair. */
+function withOnDieDecoupling({
   source,
   die,
 }: {
   source: string
   die: PowerDeliveryNetwork["die"]
 }): string {
-  const rails = dieRailTerminals({ source })
+  if (die === undefined) return source
   const end = `.ends ${spiceSubcircuitHeader(source)![0]}`
+  const pairs = dieRailPairs(source.split("\n"))
   const lines: string[] = []
   for (const line of source.split("\n")) {
-    if (line.startsWith(DIE_SOURCE_PREFIX)) continue
-    if (line === end && rails !== undefined) {
-      lines.push(
-        `RPDNDIE ${rails.power} PDNDIER ${die.resistanceOhm}`,
-        `CPDNDIE PDNDIER ${rails.ground} ${die.capacitanceF}`,
-      )
+    if (line === end) {
+      for (const [k, { pullup, pulldown }] of pairs.entries()) {
+        lines.push(
+          `RPDNDIE${k} ${pullup} PDNDIER${k} ${die.resistanceOhm}`,
+          `CPDNDIE${k} PDNDIER${k} ${pulldown} ${die.capacitanceF}`,
+        )
+      }
     }
     lines.push(line)
   }
@@ -223,7 +196,7 @@ function viaLines({
   ]
 }
 
-/** Die node names, in the instance's own namespace, for the first buffer of each driving model. */
+/** Die rail probes, in the instance's own namespace, for every rail pair of each driving model. */
 function dieProbes({
   models,
   instanceNodes,
@@ -241,29 +214,31 @@ function dieProbes({
     const driving = model.metadata.pins.some(
       (candidate) => candidate.runState.mode === "output",
     )
-    const terminals = dieRailTerminals({ source: model.source })
-    if (!driving || pin === undefined || terminals === undefined) continue
+    if (!driving || pin === undefined) continue
     const header = spiceWords(spiceSubcircuitHeader(model.source)![1])
-    const rails = [
-      { role: "POWER", terminal: terminals.power },
-      { role: "GROUND", terminal: terminals.ground },
-    ]
-    for (const { role, terminal } of rails) {
-      const external = header.indexOf(terminal)
-      let signalNode = `xibis${i}.${terminal.toLowerCase()}`
-      if (external >= 0) signalNode = instanceNodes[i][external]
-      let signalSourceId = pin.references.pulldown ?? groundSourcePortId
-      if (role === "POWER")
-        signalSourceId = pin.references.pullup ?? groundSourcePortId
-      probes.push({
-        simulationVoltageProbeId: `pdn_die_${role.toLowerCase()}_${i}`,
-        name: `PDN_DIE_${role}_${i}`,
-        column: firstColumn + probes.length,
-        signalSourceId,
-        signalNode,
-        referenceSourceId: null,
-        referenceNode: "0",
-      })
+    const pairs = dieRailPairs(model.source.split("\n"))
+    for (const [k, { pullup, pulldown }] of pairs.entries()) {
+      const rails = [
+        { role: "POWER", terminal: pullup },
+        { role: "GROUND", terminal: pulldown },
+      ]
+      for (const { role, terminal } of rails) {
+        const external = header.indexOf(terminal)
+        let signalNode = `xibis${i}.${terminal.toLowerCase()}`
+        if (external >= 0) signalNode = instanceNodes[i][external]
+        let signalSourceId = pin.references.pulldown ?? groundSourcePortId
+        if (role === "POWER")
+          signalSourceId = pin.references.pullup ?? groundSourcePortId
+        probes.push({
+          simulationVoltageProbeId: `pdn_die_${role.toLowerCase()}_${i}_${k}`,
+          name: `PDN_DIE_${role}_${i}_${k}`,
+          column: firstColumn + probes.length,
+          signalSourceId,
+          signalNode,
+          referenceSourceId: null,
+          referenceNode: "0",
+        })
+      }
     }
   }
   return probes
@@ -289,8 +264,8 @@ function currentProbes({
 }
 
 /**
- * Replace each chip's ideal die rails with its vendor package plus a lumped board PDN.
- * Ground balls reach board ground (node 0) through their vias; power balls reach a plane fed by
+ * Put a lumped board PDN behind each chip's package rail balls, which the die rails reach
+ * through the vendor package (see `buffers/die-rails.ts`). Ground balls reach board ground (node 0) through their vias; power balls reach a plane fed by
  * decoupling capacitors and the regulator, which sits at the declared supply node.
  */
 export function powerDeliveryDeck({
@@ -349,7 +324,7 @@ export function powerDeliveryDeck({
   }
   const rewired = models.map((model) => ({
     ...model,
-    source: withPackagedDie({ source: model.source, die: network.die }),
+    source: withOnDieDecoupling({ source: model.source, die: network.die }),
   }))
   const instanceNodes = rewired.map((model) =>
     spiceWords(spiceSubcircuitHeader(model.source)![1]).map((terminal) => {

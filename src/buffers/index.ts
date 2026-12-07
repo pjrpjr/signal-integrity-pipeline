@@ -9,6 +9,7 @@ export {
   ibisAssembly,
   validateIbisSources,
 } from "./buffers"
+export { type DieRailPair, dieRailPairs } from "./die-rails"
 export { edgeDurationSeconds } from "./edge-duration"
 export type {
   InspectedPin,

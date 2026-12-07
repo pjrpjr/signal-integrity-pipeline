@@ -39,8 +39,10 @@ test("droops die power and bounces die ground through the board power-delivery n
   const drivers = capture.probes.filter(
     ({ name }) => name.startsWith("DQ") && name.endsWith("_1"),
   )
-  const power = capture.probes.find(({ name }) => name === "PDN_DIE_POWER_0")
-  const ground = capture.probes.find(({ name }) => name === "PDN_DIE_GROUND_0")
+  const power = capture.probes.find(({ name }) => name === "PDN_DIE_POWER_0_0")
+  const ground = capture.probes.find(
+    ({ name }) => name === "PDN_DIE_GROUND_0_0",
+  )
   assert.ok(power && ground)
   assert.equal(drivers.length, SSN_LANE_COUNT)
   for (const [bit, level] of Array.from(PATTERN).entries()) {
@@ -58,8 +60,8 @@ test("droops die power and bounces die ground through the board power-delivery n
       )
     }
   }
-  // The die rails now reach the supply through the vendor package and the board
-  // network instead of ideal sources, so eight outputs switching together move them.
+  // The die rails reach the supply through the vendor package and the board
+  // network, so eight outputs switching together move them.
   const droop = POWER_VOLTS - Math.min(...power.voltageLevels)
   const bounce = Math.max(...ground.voltageLevels) - GROUND_VOLTS
   assert.ok(droop > MINIMUM_NOISE_VOLTS, `die power droop ${droop} V`)

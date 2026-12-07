@@ -1,12 +1,12 @@
 import type { PowerDeliveryNetwork } from "../../src/simulation"
 
 /**
- * A lumped board power-delivery network with typical, hand-picked values: 1 nF of on-die
- * capacitance, one 0.6 nH via per rail ball, a 150 pF plane pair, eight 100 nF and two 10 uF
- * decoupling capacitors, and a regulator with 2 milliohm and 5 nH output impedance.
+ * A lumped board power-delivery network with typical, hand-picked values: no extra
+ * on-die decoupling beyond the buffers' C_comp, one 0.6 nH via per rail ball, a
+ * 150 pF plane pair, eight 100 nF and two 10 uF decoupling capacitors, and a
+ * regulator with 2 milliohm and 5 nH output impedance.
  */
 export const BOARD_POWER_DELIVERY: PowerDeliveryNetwork = {
-  die: { capacitanceF: 1e-9, resistanceOhm: 0.1 },
   regulator: { resistanceOhm: 0.002, inductanceH: 5e-9 },
   plane: {
     capacitanceF: 150e-12,

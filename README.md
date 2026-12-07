@@ -44,16 +44,22 @@ Branched routes remain unsupported. Inline IBIS coupled package matrices are
 validated before the deck is built and lowered to a passive lumped package. Unlisted
 pins follow the IBIS [Pin]/[Package] hierarchy and merged rail bus rules;
 missing or invalid matrix definitions still fail.
-By default, die POWER/GND references connect directly to perfect rails;
-vendor package R/L/C remains between every mapped pin and its die node.
-Pass `powerDelivery` to `RoutedPipelineSolver` to replace those perfect rails
-with a lumped board power-delivery network (PDN): on-die capacitance, the
-vendor rail package, one via per rail ball, a plane pair, decoupling capacitors
-with their series resistance (ESR) and series inductance (ESL), and the
-regulator. Every value is supplied by the caller; none is extracted from the
-board yet. The capture then adds `PDN_DIE_POWER_<n>` and `PDN_DIE_GROUND_<n>`
-for each driving chip and `PDN_POWER_CURRENT_<n>` (1 V per ampere) for each
-power ball, so simultaneous switching noise (SSN) is visible at the die.
+Vendor package R/L/C sits between every mapped pin and its die node, including
+mapped POWER and GND pins. Die power and ground reach the board rails only
+through those package branches, so outputs that switch together pull the die
+supply down and lift the die ground (simultaneous switching noise). Each die
+power and ground pair is joined by the summed IBIS C_comp of its buffers; IBIS 4.x
+gives no other on-die capacitance. Map at least one POWER and one GND pin per
+driver, or its die rails follow the board rails directly.
+The board rails behind those balls are ideal unless you pass `powerDelivery` to
+`RoutedPipelineSolver`: a lumped board power-delivery network (PDN) behind the
+package rail balls, with ball vias, a plane pair, decoupling capacitors with
+their series resistance (ESR) and series inductance (ESL), the regulator, and
+optional extra on-die decoupling on top of C_comp. Every value is supplied by
+the caller; none is extracted from the board yet. The capture then adds
+`PDN_DIE_POWER_<n>_<k>` and `PDN_DIE_GROUND_<n>_<k>` for each die rail pair of
+each driving chip and `PDN_POWER_CURRENT_<n>` (1 V per ampere) for each power
+ball.
 
 The TSX examples use the pinned `@tscircuit/core` preview. Place transient
 simulations and eye diagrams directly under the board, including when it
@@ -69,6 +75,14 @@ or `"1"` for a quiet level, or use a channel pattern such as `"clock"` or
 model to support high impedance. The selected channels (victims) keep their
 own `pattern` and `driverDisabled` settings. TSX authors need a core build that
 emits the aggressor fields.
+
+For the worst-case same-direction pattern, give every switching channel the
+same PRBS `pattern` and the same `seed`: all lanes then rise and fall together.
+Hold the other lanes with `pattern="0"` or `"1"`. Omitted seeds are spread by
+channel name, and so are aggressor PRBS seeds, so those lanes switch
+independently; `aggressorPattern="clock"` toggles every aggressor together.
+Because die rails are perfect, this pattern shows crosstalk only, not
+simultaneous switching noise on the supply.
 
 ngspice must already be installed; `createNativeSolver({ tools: { ngspice } })`
 accepts an executable path. No package install or solver download happens during
