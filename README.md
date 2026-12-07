@@ -53,13 +53,14 @@ gives no other on-die capacitance. Map at least one POWER and one GND pin per
 driver, or its die rails follow the board rails directly.
 The board rails behind those balls are ideal unless you pass `powerDelivery` to
 `RoutedPipelineSolver`: a lumped board power-delivery network (PDN) behind the
-package rail balls, with ball vias, a plane pair, decoupling capacitors with
-their series resistance (ESR) and series inductance (ESL), the regulator, and
-optional extra on-die decoupling on top of C_comp. Every value is supplied by
-the caller; none is extracted from the board yet. The capture then adds
-`PDN_DIE_POWER_<n>_<k>` and `PDN_DIE_GROUND_<n>_<k>` for each die rail pair of
-each driving chip and `PDN_POWER_CURRENT_<n>` (1 V per ampere) for each power
-ball.
+package rail balls, with parallel power/ground ball counts (`balls`), ball vias,
+a plane pair (with optional ground-plane spreading inductance), decoupling
+capacitors with their series resistance (ESR) and series inductance (ESL), the
+regulator, and optional extra on-die decoupling on top of C_comp. Every value
+is supplied by the caller; none is extracted from the board yet. The capture
+then adds `PDN_DIE_POWER_<n>_<k>` and `PDN_DIE_GROUND_<n>_<k>` for each die
+rail pair of each driving chip and `PDN_POWER_CURRENT_<n>` (1 V per ampere) for
+each power ball.
 
 The TSX examples use the pinned `@tscircuit/core` preview. Place transient
 simulations and eye diagrams directly under the board, including when it
@@ -81,8 +82,9 @@ same PRBS `pattern` and the same `seed`: all lanes then rise and fall together.
 Hold the other lanes with `pattern="0"` or `"1"`. Omitted seeds are spread by
 channel name, and so are aggressor PRBS seeds, so those lanes switch
 independently; `aggressorPattern="clock"` toggles every aggressor together.
-Because die rails are perfect, this pattern shows crosstalk only, not
-simultaneous switching noise on the supply.
+On ideal rails this pattern shows crosstalk only; through the package and
+board power-delivery network it also maximizes simultaneous switching noise on
+the supply.
 
 ngspice must already be installed; `createNativeSolver({ tools: { ngspice } })`
 accepts an executable path. No package install or solver download happens during
@@ -172,7 +174,7 @@ flowchart TD
   chips --> s4
   s1 --> s4["4. Allocate SPICE nodes and compile one IBIS model per step into the channel netlist<br/><small>buffers, simulation</small>"]
   s2 --> s5["5. Assemble delay-bounded coupled ladders with via and oblique corrections into one deck<br/><small>simulation</small>"]
-  pdn[/"Optional board power-delivery network<br/>(caller-supplied lumped values)"/] -->|"replaces perfect die rails"| s5
+  pdn[/"Optional board power-delivery network<br/>(caller-supplied lumped values)"/] -->|"adds board PDN behind package rails"| s5
   s3 --> s5
   s4 --> s5
   s5 --> s6["6. Run one transient per channel simulation and admit only complete probe vectors<br/><small>simulation</small>"]
