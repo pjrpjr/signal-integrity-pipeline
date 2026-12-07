@@ -67,6 +67,14 @@ model to support high impedance. The selected channels (victims) keep their
 own `pattern` and `driverDisabled` settings. TSX authors need a core build that
 emits the aggressor fields.
 
+For the worst-case same-direction pattern, give every switching channel the
+same PRBS `pattern` and the same `seed`: all lanes then rise and fall together.
+Hold the other lanes with `pattern="0"` or `"1"`. Omitted seeds are spread by
+channel name, and so are aggressor PRBS seeds, so those lanes switch
+independently; `aggressorPattern="clock"` toggles every aggressor together.
+Because die rails are perfect, this pattern shows crosstalk only, not
+simultaneous switching noise on the supply.
+
 ngspice must already be installed; `createNativeSolver({ tools: { ngspice } })`
 accepts an executable path. No package install or solver download happens during
 a solve. Native processes are serialized and run with `OMP_NUM_THREADS=1`.
