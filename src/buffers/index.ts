@@ -28,6 +28,12 @@ export {
   pinCapabilities,
   referenceVoltages,
 } from "./inspect"
+export {
+  type PackageRailBranch,
+  packageRailBranch,
+  type RailBallCount,
+  withParallelRailBalls,
+} from "./package-balls"
 export { captureIbisSources, loadModelSource, relativeFile } from "./source"
 export {
   parseSpiceNetlist,
