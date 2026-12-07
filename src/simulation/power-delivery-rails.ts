@@ -1,5 +1,10 @@
 import type { cju } from "@tscircuit/circuit-json-util"
 import type { SourcePortId } from "../board"
+import {
+  componentSubcircuit,
+  packageRailBranch,
+  type SpiceNetlist,
+} from "../buffers"
 import type { ChannelNetlist } from "./channel-netlist"
 import { fail } from "./diagnostics"
 import type {
@@ -19,15 +24,27 @@ export type NetlistModel = ChannelNetlist["models"][number]
 const POWER_ROLES = ["pullup", "powerClamp"] as const
 const GROUND_ROLES = ["pulldown", "groundClamp"] as const
 
-/** The power and ground rail pins of one chip that a power-delivery network connects. */
-export interface ChipRails {
+/** Caller settings for one listed model and its chip. */
+export interface RailSettings {
   modelIndex: number
   name: string
   delivery: ChipPowerDelivery
-  /** Mapped ports that are a pullup or power clamp reference, in terminal order. */
-  power: SourcePortId[]
-  /** Mapped ports that are a pulldown or ground clamp reference, in terminal order. */
-  ground: SourcePortId[]
+}
+
+/** One connected rail terminal and the resolved board, package and via nodes. */
+export interface RailBinding {
+  modelIndex: number
+  index: number
+  port: SourcePortId
+  terminal: string
+  dieNode: string
+  boardNode: SpiceNodeName
+  feedNode: SpiceNodeName
+  returnNode?: SpiceNodeName
+  ballNode: SpiceNodeName
+  currentNode?: SpiceNodeName
+  role: "power" | "ground"
+  ballCount: number
 }
 
 /** The board network of one listed supply and the nodes it sits between. */
@@ -59,29 +76,8 @@ function modelChipName({
   return undefined
 }
 
-/** Mapped reference ports of `roles`, deduplicated, in the model's terminal order. */
-function roleRailPorts({
-  model,
-  roles,
-}: {
-  model: NetlistModel
-  roles: readonly ("pullup" | "powerClamp" | "pulldown" | "groundClamp")[]
-}): SourcePortId[] {
-  const referenced = new Set<SourcePortId>()
-  for (const pin of model.metadata.pins) {
-    for (const role of roles) referenced.add(pin.references[role])
-  }
-  const mapped = Object.values(model.spicePinMapping)
-  return [...new Set(mapped)].filter((port) => referenced.has(port))
-}
-
-/**
- * The listed chips' rail pins, by IBIS reference role: pullup and power clamp
- * ports are power rails, pulldown and ground clamp ports are returns. External
- * threshold references stay untouched. Fails for a listed chip that no IBIS
- * model belongs to.
- */
-export function chipRails({
+/** Find each listed chip and its IBIS models. */
+export function chipSettings({
   network,
   netlist,
   db,
@@ -89,29 +85,105 @@ export function chipRails({
   network: PowerDeliveryNetwork
   netlist: ChannelNetlist
   db: BoardRecords
-}): ChipRails[] {
-  const rails: ChipRails[] = []
+}): RailSettings[] {
+  const settings: RailSettings[] = []
   for (const [modelIndex, model] of netlist.models.entries()) {
     const name = modelChipName({ db, model })
-    if (name === undefined) continue
+    if (name === undefined || !Object.hasOwn(network.chips, name)) continue
     const delivery = network.chips[name]
-    if (delivery === undefined) continue
-    rails.push({
+    settings.push({
       modelIndex,
       name,
-      delivery,
-      power: roleRailPorts({ model, roles: POWER_ROLES }),
-      ground: roleRailPorts({ model, roles: GROUND_ROLES }),
+      delivery: {
+        ...delivery,
+        groundSpreadingInductanceH: delivery.groundSpreadingInductanceH ?? 0,
+      },
     })
   }
   for (const name of Object.keys(network.chips)) {
-    if (rails.some((chip) => chip.name === name)) continue
+    if (settings.some((chip) => chip.name === name)) continue
     fail(
       "electrical_input",
       `powerDelivery.chips.${name}: no IBIS model belongs to this chip`,
     )
   }
-  return rails
+  return settings
+}
+
+/** Bind each connected physical rail port once, using its board node to resolve overlapping IBIS roles. */
+export function railBindings({
+  settings,
+  model,
+  parsed,
+  netlist,
+  planes,
+}: {
+  settings: RailSettings
+  model: NetlistModel
+  parsed: SpiceNetlist
+  netlist: ChannelNetlist
+  planes: readonly SupplyPlane[]
+}): RailBinding[] {
+  const power = new Set<SourcePortId>()
+  const ground = new Set<SourcePortId>()
+  for (const { references } of model.metadata.pins) {
+    for (const role of POWER_ROLES) power.add(references[role])
+    for (const role of GROUND_ROLES) ground.add(references[role])
+  }
+  const seen = new Set<SourcePortId>()
+  const bindings: RailBinding[] = []
+  let powerIndex = 0
+  let groundIndex = 0
+  const { modelIndex, delivery } = settings
+  for (const terminal of componentSubcircuit(parsed).ports) {
+    const port = model.spicePinMapping[terminal]
+    if (seen.has(port) || (!power.has(port) && !ground.has(port))) continue
+    const { dieNode } = packageRailBranch({ netlist: parsed, terminal })
+    if (dieNode === undefined) continue
+    const boardNode = netlist.nodeMap[port]
+    const plane = planes.find((candidate) => candidate.supplyNode === boardNode)
+    const source = netlist.supplyBindings.find(
+      (candidate) => candidate.positiveNode === boardNode,
+    )
+    const isReturn =
+      boardNode === "0" ||
+      planes.some((candidate) => candidate.returnNode === boardNode)
+    let role: RailBinding["role"] = "ground"
+    let index = groundIndex
+    let name = `${modelIndex}G${index}`
+    let feedNode = boardNode
+    let currentNode: string | undefined
+    let returnNode: string | undefined
+    if (
+      plane !== undefined ||
+      (power.has(port) && (source !== undefined || !isReturn))
+    ) {
+      role = "power"
+      index = powerIndex++
+      name = `${modelIndex}P${index}`
+      feedNode = plane?.planeNode ?? boardNode
+      returnNode = plane?.returnNode ?? source?.negativeNode
+      currentNode = `PDNI${name}`
+    } else {
+      groundIndex++
+    }
+    bindings.push({
+      modelIndex,
+      index,
+      port,
+      terminal,
+      dieNode,
+      boardNode,
+      feedNode,
+      returnNode,
+      ballNode: `PDNBALL${name}`,
+      currentNode,
+      role,
+      ballCount: delivery.balls[role],
+    })
+    seen.add(port)
+  }
+  return bindings
 }
 
 /**

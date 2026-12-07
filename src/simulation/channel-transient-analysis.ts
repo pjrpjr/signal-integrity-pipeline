@@ -208,7 +208,12 @@ function capturedProbe({
     voltageLevels: rows.map((row) => row[i + 1]),
   }
   if (probe.quantity === undefined) return captured
-  return { ...captured, quantity: probe.quantity }
+  return {
+    ...captured,
+    quantity: probe.quantity,
+    unit: probe.unit,
+    referenceNode: probe.referenceNode,
+  }
 }
 
 const solverDiagnostics = ["error", "fatal", "aborted", "timestep too small"]

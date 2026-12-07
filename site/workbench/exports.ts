@@ -44,18 +44,18 @@ function csvCell(value: string): string {
   return `"${value.replaceAll('"', '""')}"`
 }
 
-/** Export original adaptive timestamps and each native voltage vector. */
+/** Export original adaptive timestamps and each probe with its units. */
 export function exportWaveforms(run: SimulationRun): void {
   const { probes, timestampsSeconds } = run.capture
   const lines = [
     [
       "time_s",
-      ...probes.map(({ name }) => {
+      ...probes.map(({ name, unit }) => {
         const metadata = run.probes[name]
         let label = name
         if (metadata)
           label = `${metadata.name}_${metadata.isDriver ? "driver" : "receiver"}_${name}`
-        return csvCell(`${label}_V`)
+        return csvCell(`${label}_${unit ?? "V"}`)
       }),
     ].join(","),
   ]

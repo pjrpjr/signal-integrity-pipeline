@@ -68,9 +68,11 @@ type NamespacedSpice = {
 export function namespaceSpice({
   source,
   prefix,
+  component,
 }: {
   source: string
   prefix: string
+  component?: string
 }): NamespacedSpice {
   const names: string[] = []
   for (
@@ -102,7 +104,7 @@ export function namespaceSpice({
     output += `${source.slice(copied, start)}${renamed.get(token.toLowerCase()) ?? token}`
     copied = end
   }
-  return { source: output, wrapper: `${prefix}_${names[0]}` }
+  return { source: output, wrapper: `${prefix}_${component ?? names[0]}` }
 }
 
 /** Index after the whitespace that starts at the given offset. */

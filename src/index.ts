@@ -10,5 +10,11 @@ export type {
   TransientChannelSimulationPlanInput,
 } from "./pipeline"
 export { RoutedPipelineSolver } from "./pipeline"
+export type {
+  ChipPowerDelivery,
+  DecouplingCapacitorGroup,
+  PowerDeliveryNetwork,
+  SupplyPowerDelivery,
+} from "./simulation"
 export { ChannelTransientAnalysisSolver, transmittedBits } from "./simulation"
 export type { RunSolver, Solver, SolverRequest, SolverResult } from "./solver"

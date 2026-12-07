@@ -13,8 +13,9 @@ const TOLERANCE = 0.02
 const GROUND_TOLERANCE_VOLTS = 1e-6
 
 test("a known load draws signed current and drops die power by I times the series resistance", async () => {
-  const { currentAmps, loadAmps, dropVolts, groundVolts } =
-    await knownLoad(DRIVER_CHIP)
+  const { currentAmps, loadAmps, dropVolts, groundVolts } = await knownLoad({
+    chip: DRIVER_CHIP,
+  })
   // Current flows from the plane into the chip and out through the terminations.
   assert.ok(currentAmps > 0, `${currentAmps}`)
   assert.ok(Math.abs(currentAmps - loadAmps) <= TOLERANCE * loadAmps)

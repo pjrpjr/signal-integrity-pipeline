@@ -16,9 +16,11 @@ const VIA_OHM = 1e-6
 test("parallel power balls divide only the package rail resistance", async () => {
   for (const power of BALL_COUNTS) {
     const { currentAmps, dropVolts } = await knownLoad({
-      ...DRIVER_CHIP,
-      balls: { power, ground: 1 },
-      via: { ...DRIVER_CHIP.via, resistanceOhm: VIA_OHM },
+      chip: {
+        ...DRIVER_CHIP,
+        balls: { power, ground: 1 },
+        via: { ...DRIVER_CHIP.via, resistanceOhm: VIA_OHM },
+      },
     })
     const measuredOhm = dropVolts / currentAmps
     const expectedOhm =

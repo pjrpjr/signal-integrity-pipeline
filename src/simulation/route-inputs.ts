@@ -60,4 +60,6 @@ interface RoutedProbeCapture {
   voltageLevels: number[]
   /** Set on power-delivery probes; a rail current is recorded as 1 V per ampere. */
   quantity?: VoltageProbePlan["quantity"]
+  unit?: VoltageProbePlan["unit"]
+  referenceNode?: VoltageProbePlan["referenceNode"]
 }

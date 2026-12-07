@@ -16,8 +16,10 @@ const VIA_OHM = 0.1
 test("parallel vias divide only the via resistance", async () => {
   for (const count of VIA_COUNTS) {
     const { currentAmps, dropVolts } = await knownLoad({
-      ...DRIVER_CHIP,
-      via: { ...DRIVER_CHIP.via, count, resistanceOhm: VIA_OHM },
+      chip: {
+        ...DRIVER_CHIP,
+        via: { ...DRIVER_CHIP.via, count, resistanceOhm: VIA_OHM },
+      },
     })
     const measuredOhm = dropVolts / currentAmps
     const expectedOhm =

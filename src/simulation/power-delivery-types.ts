@@ -25,20 +25,20 @@ export interface SupplyPowerDelivery {
 /** How one chip's rail balls reach the board. */
 export interface ChipPowerDelivery {
   /**
-   * Identical balls behind each mapped power or ground pin. The vendor package
-   * gives one branch per pin; N balls stamp N copies of it in parallel.
+   * Identical balls behind each connected power or return terminal (1 to 1024).
+   * A merged package rail uses its single connected terminal.
    */
   balls: { power: number; ground: number }
   /** Parallel vias from every ball to its plane; each via has this resistance and inductance. */
   via: { count: number; resistanceOhm: number; inductanceH: number }
-  /** Plane inductance between the supply's decoupling capacitors and this chip's power vias. */
+  /** Series plane inductance per connected power terminal, between its vias and the supply plane. */
   powerSpreadingInductanceH: number
-  /** Plane inductance between this chip's ground vias and the board return node (0 when omitted). */
+  /** Series plane inductance per connected return terminal, between its vias and the board return (0 when omitted). */
   groundSpreadingInductanceH?: number
   /**
    * On-die decoupling between each die power and die ground pair, with its
-   * series resistance. It replaces the assumed `DIE_RAIL_CAPACITANCE_FARADS`
-   * capacitor on this chip's die rails.
+   * series resistance. It replaces any assumed `DIE_RAIL_CAPACITANCE_FARADS`
+   * capacitor while preserving the vendor package elements.
    */
   die?: { capacitanceF: number; resistanceOhm: number }
 }

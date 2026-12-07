@@ -1,7 +1,7 @@
 import { simulation } from "@tscircuit/core"
 import { Fragment, type JSX } from "react"
 import type { TransientChannelSimulationPlanInput } from "../../src/pipeline"
-import { renderCoreSignals } from "../support/core-render"
+import { renderCoreBoard } from "../support/core-render"
 import { source as switchingIbis } from "./switching"
 
 /** Eight data lanes, like one DDR byte lane. */
@@ -27,6 +27,8 @@ const GROUND_PIN = "9"
 const POWER_PIN = "10"
 const CLAMP_PIN = "11"
 const CLAMP_LABEL = "CLAMP"
+const RETURN_PIN = "12"
+const RETURN_LABEL = "VSSQ"
 
 const lanes = Array.from({ length: LANE_COUNT }, (_, index) => ({
   pin: String(index + 1),
@@ -74,22 +76,54 @@ C_comp 1p 1p 1p
 [End]`,
   )
 
+/** A lossless two-pin matrix with a vendor capacitor directly across the die rails. */
+const COUPLED_RAILS = `[Define Package Model] rail_pair
+[Manufacturer] Test
+[OEM] Test
+[Description] Synthetic coupled die rails
+[Number Of Pins] 2
+[Pin Numbers]
+${POWER_PIN}
+${GROUND_PIN}
+[Model Data]
+[Inductance Matrix] Full_matrix
+[Row] ${POWER_PIN}
+0.5n 0.05n
+[Row] ${GROUND_PIN}
+0.5n
+[Capacitance Matrix] Full_matrix
+[Row] ${POWER_PIN}
+1p -0.3p
+[Row] ${GROUND_PIN}
+1p
+[End Model Data]
+[End Package Model]
+[End]`
+
 /** One end of the byte lane shares a package supply and ground across all eight data pins. */
 function ByteLaneChip({
   name,
   x,
   sharedClamp,
+  pullupClamps,
+  separateReturn,
 }: {
   name: "TX" | "RX"
   x: number
   sharedClamp: boolean
+  pullupClamps: boolean
+  separateReturn: boolean
 }): JSX.Element {
   let model = "driver"
   if (name === "RX") model = "receiver"
   const chipPads = [...pads]
   const chipLabels = { ...pinLabels }
   const chipReferences = { ...references }
-  const connections: Record<string, string> = { GND: "net.GND", VDD: "net.VDD" }
+  const connections: Record<string, string> = {
+    GND: "net.GND",
+    VDD: "net.VDD",
+  }
+  if (pullupClamps) chipReferences.groundClamp = "VDD"
   if (sharedClamp) {
     chipPads.push({
       pin: CLAMP_PIN,
@@ -100,6 +134,15 @@ function ByteLaneChip({
     chipReferences.powerClamp = CLAMP_LABEL
     chipReferences.groundClamp = CLAMP_LABEL
     connections[CLAMP_LABEL] = "net.VDD"
+  }
+  if (separateReturn) {
+    chipPads.push({
+      pin: RETURN_PIN,
+      name: RETURN_LABEL,
+      y: -RAIL_PAD_OFFSET_MM - 1,
+    })
+    chipLabels[RETURN_PIN] = RETURN_LABEL
+    connections[RETURN_LABEL] = "net.VSSQ"
   }
   return (
     <>
@@ -151,7 +194,18 @@ function ByteLaneChip({
           lanes.map(({ pin }) => [pin, model]),
         )}
         ibisPinNameToReferencePortLabels={Object.fromEntries(
-          lanes.map(({ pin }) => [pin, chipReferences]),
+          lanes.map(({ pin }) => {
+            if (separateReturn && (name === "RX" || pin !== lanes[0].pin))
+              return [
+                pin,
+                {
+                  ...chipReferences,
+                  pulldown: RETURN_LABEL,
+                  groundClamp: RETURN_LABEL,
+                },
+              ]
+            return [pin, chipReferences]
+          }),
         )}
       />
     </>
@@ -170,6 +224,12 @@ export interface SsnByteLaneOptions {
   terminationOhm?: number
   /** Give both clamps the same dedicated power pin. */
   sharedClamp?: boolean
+  /** Use the pullup pin for both clamps, exercising overlapping roles. */
+  pullupClamps?: boolean
+  /** Use a 0.25 V return net distinct from the copper reference ground. */
+  separateReturn?: boolean
+  /** Use a lossless matrix that couples the package power and return rails. */
+  coupledRails?: boolean
 }
 
 /** One termination resistor from a receiver data pin to ground. */
@@ -226,6 +286,8 @@ export default function SsnByteLane({
   quietPattern = "0",
   terminationOhm,
   sharedClamp = false,
+  pullupClamps = false,
+  separateReturn = false,
 }: SsnByteLaneOptions): JSX.Element {
   let width = BOARD_WIDTH_MM
   if (terminationOhm !== undefined) width += TERMINATION_BOARD_EXTRA_MM
@@ -244,14 +306,38 @@ export default function SsnByteLane({
         name="TX"
         x={-TRACE_LENGTH_MM / 2}
         sharedClamp={sharedClamp}
+        pullupClamps={pullupClamps}
+        separateReturn={separateReturn}
       />
       <ByteLaneChip
         name="RX"
         x={TRACE_LENGTH_MM / 2}
         sharedClamp={sharedClamp}
+        pullupClamps={pullupClamps}
+        separateReturn={separateReturn}
       />
       <net name="GND" />
       <net name="VDD" />
+      {separateReturn && (
+        <>
+          <net name="VSSQ" />
+          <voltagesource
+            name="RETURN_BIAS"
+            voltage={0.25}
+            connections={{ pin1: "net.VSSQ", pin2: "net.GND" }}
+          />
+          <voltagesource
+            name="SUPPLY"
+            voltage={1.5}
+            connections={{ pin1: "net.VDD", pin2: "net.VSSQ" }}
+          />
+          <trace
+            from=".TX > .VSSQ"
+            to=".RX > .VSSQ"
+            pcbPath={[".TX > .VSSQ", ".RX > .VSSQ"]}
+          />
+        </>
+      )}
       {lanes.map(({ name, y }, index) => {
         if (terminationOhm === undefined) return null
         return (
@@ -314,8 +400,35 @@ export async function renderSsnByteLane(
         "[Voltage Range] 1.5 1.5 1.5",
         "[Voltage Range] 1.5 1.5 1.5\n[GND Clamp Reference] 1.5 1.5 1.5\n[POWER Clamp Reference] 1.5 1.5 1.5",
       )
+  if (options.pullupClamps === true)
+    ibis = ibis.replaceAll(
+      "[Voltage Range] 1.5 1.5 1.5",
+      "[Voltage Range] 1.5 1.5 1.5\n[GND Clamp Reference] 1.5 1.5 1.5",
+    )
+  if (options.coupledRails === true && options.sharedClamp === true)
+    ibis = ibis.replace(
+      "[Model Selector]",
+      `[Pin Mapping] pulldown_ref pullup_ref gnd_clamp_ref power_clamp_ref
+${lanes.map(({ pin }) => `${pin} GND PWR PWR PWR`).join("\n")}
+${GROUND_PIN} GND NC GND NC
+${POWER_PIN} NC NC NC PWR
+${CLAMP_PIN} NC NC NC PWR
+[Model Selector]`,
+    )
+  if (options.separateReturn === true)
+    ibis = ibis.replace(
+      "[Model Selector]",
+      `${RETURN_PIN} ${RETURN_LABEL} GND\n[Model Selector]`,
+    )
+  if (options.coupledRails === true)
+    ibis = ibis
+      .replace("[Package]", "[Package Model] rail_pair\n[Package]")
+      .replace("[End]", COUPLED_RAILS)
   return {
-    circuitJson: await renderCoreSignals(<SsnByteLane {...options} />),
+    circuitJson: await renderCoreBoard({
+      tree: <SsnByteLane {...options} />,
+      keepDrcErrors: options.separateReturn === true,
+    }),
     ibisSources: { [asset.project_relative_path]: ibis },
     captureDrivers: true,
   }

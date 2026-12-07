@@ -98,10 +98,6 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
     const { receiverPaths, plan } = channelNetlist
     const delivery = powerDelivery({ input: this.input })
     const models = delivery?.models ?? channelNetlist.models
-    const instanceNodeMap = {
-      ...channelNetlist.nodeMap,
-      ...delivery?.railNodes,
-    }
     const { durationSeconds, maxStepSeconds: stepSeconds } = plan
     const probes = [...plan.probes]
     const circuit = cloneCircuitJson(channelNetlist.circuitJson)
@@ -188,16 +184,20 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
     ]
     const saved: string[] = []
     for (const [i, model] of models.entries()) {
+      const component = delivery?.components[i]
       const namespaced = namespaceSpice({
         source: model.source,
         prefix: `I${i}`,
+        component: component?.name,
       })
-      const header = spiceSubcircuitHeader(model.source)!
-      const nodes = spiceWords(header[1]).map((terminal) => {
-        return routedNode({
-          nodeMap: instanceNodeMap,
-          id: model.spicePinMapping[terminal],
-        })
+      const terminals =
+        component?.ports ?? spiceWords(spiceSubcircuitHeader(model.source)![1])
+      const nodes = terminals.map((terminal) => {
+        const id = model.spicePinMapping[terminal]
+        return (
+          delivery?.railNodes[i]?.[id] ??
+          routedNode({ nodeMap: channelNetlist.nodeMap, id })
+        )
       })
       saved.push(
         ...branchSaves({
@@ -448,6 +448,9 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
         key: slice.crossSectionKey,
       })),
     }
+    const resolvedEvidence: RoutedDeck["evidence"] = evidence
+    if (delivery !== undefined)
+      Object.assign(resolvedEvidence, { powerDelivery: delivery.evidence })
     evidence.warnings.unshift(...this.input.warnings)
     this.obliqueRecords = oblique.records
     const deck = `${lines.join("\n")}\n`
@@ -461,7 +464,7 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
       probes,
       durationSeconds,
       stepSeconds,
-      evidence,
+      evidence: resolvedEvidence,
     })
     const artifactScope = rootScope("simulation").child(
       this.input.artifactPrefix,

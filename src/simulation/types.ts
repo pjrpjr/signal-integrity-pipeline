@@ -54,6 +54,7 @@ export interface VoltageProbePlan {
    * recorded as 1 V per ampere. Waveform and eye views show only signal probes.
    */
   quantity?: "rail_voltage" | "rail_current"
+  unit?: "V" | "A"
 }
 /** Run controls lowered from channel declarations for the IBIS converter. */
 export interface RunControls {

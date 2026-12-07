@@ -48,8 +48,8 @@ Vendor package R/L/C sits between every mapped pin and its die node, including
 mapped POWER and GND pins. Die power and ground reach the board rails only
 through those package branches, so outputs that switch together pull the die
 supply down and lift the die ground (simultaneous switching noise). IBIS 4.x
-declares no on-die rail capacitance, so a die rail pair fed through package inductance receives an assumed 100 pF
-capacitor (`DIE_RAIL_CAPACITANCE_FARADS`) to stabilize the transient solve. The
+declares no on-die rail capacitance, so a die rail pair fed through package
+inductance receives an assumed 100 pF capacitor (`DIE_RAIL_CAPACITANCE_FARADS`) to stabilize the transient solve. The
 assembly warnings report this model value. Each pad's C_comp remains between
 the pad and its pulldown reference.
 Map at least one POWER and one GND pin per driver, or its die rails follow the
@@ -64,17 +64,21 @@ their series resistance (ESR) and series inductance (ESL). Every plane and
 decoupling capacitor returns to the negative node of the source that drives
 the net, so a `VDDQ` supply referenced to `VSSQ` returns there. `chips` is
 keyed by component name, such as `U1`: power and ground ball counts, vias per
-ball, plane spreading inductance and optional on-die decoupling, which
-replaces the assumed die capacitor. The chip's rail pins are the ports its IBIS
-pins name as pullup, pulldown and clamp references. N balls stamp N copies of
-each rail pin's parsed package branch, so package R, L and shunt C scale for
-any branch layout; a coupling to another pin stays on one copy. Other parts on
-a supply net stay on the ideal supply node. Every value comes from the caller;
-nothing is extracted from the board yet. The capture adds
-`PDN_DIE_POWER_<i>_<k>` and `PDN_DIE_GROUND_<i>_<k>` for each die rail pair
-and `PDN_POWER_CURRENT_<i>_<j>` (1 V per ampere, positive into the chip) for
-each power pin, where `<i>` is the chip's IBIS model in deck order. Their
-`quantity` field keeps them out of the signal waveform views.
+ball, spreading inductance per connected rail terminal and optional on-die
+decoupling. Explicit die decoupling replaces any assumed die capacitor and
+preserves the vendor package elements. Each physical rail port is bound once
+to its board supply or return. A package pin merged into another terminal
+shares that branch. The parallel-ball reduction for lossless or coupled
+packages is under review. Other parts on a supply net stay on the ideal
+supply node. All component values come from the caller.
+
+`evidence.powerDelivery` records the resolved settings and rail bindings.
+The capture reports `PDN_DIE_POWER_<i>_<k>` and `PDN_DIE_GROUND_<i>_<k>`
+relative to the board supply return, and `PDN_DIE_SUPPLY_<i>_<k>` across
+the local die power and return. `PDN_POWER_CURRENT_<i>_<j>` is the aggregate
+current of one connected power port, positive into the chip. Each rail probe
+publishes its quantity, unit and reference node. The signal waveform and eye
+views use driver and receiver probes.
 
 The TSX examples use the pinned `@tscircuit/core` preview. Place transient
 simulations and eye diagrams directly under the board, including when it
@@ -187,7 +191,8 @@ flowchart TD
   chips --> s4
   s1 --> s4["4. Allocate SPICE nodes and compile one IBIS model per step into the channel netlist<br/><small>buffers, simulation</small>"]
   s2 --> s5["5. Assemble delay-bounded coupled ladders with via and oblique corrections into one deck<br/><small>simulation</small>"]
-  pdn[/"Optional board power-delivery network<br/>(caller-supplied lumped values)"/] -->|"adds board PDN behind package rails"| s5
+  pdn[/"Optional board power-delivery network<br/>(caller-supplied lumped values)"/] -->|"validates input and derived values"| s1
+  pdn -->|"adds board PDN behind package rails"| s5
   s3 --> s5
   s4 --> s5
   s5 --> s6["6. Run one transient per channel simulation and admit only complete probe vectors<br/><small>simulation</small>"]

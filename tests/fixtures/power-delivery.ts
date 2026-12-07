@@ -136,9 +136,16 @@ export interface KnownLoad {
  * supply with a 0.2 ohm regulator, then read the last sample. The load current
  * returns through the terminations to board ground, not the driver's ground ball.
  */
-export async function knownLoad(chip: ChipPowerDelivery): Promise<KnownLoad> {
+export async function knownLoad({
+  chip,
+  pullupClamps,
+}: {
+  chip: ChipPowerDelivery
+  pullupClamps?: boolean
+}): Promise<KnownLoad> {
   const capture = await byteLaneCapture({
     pattern: "1",
+    pullupClamps,
     quietPattern: "1",
     terminationOhm: TERMINATION_OHM,
     powerDelivery: {

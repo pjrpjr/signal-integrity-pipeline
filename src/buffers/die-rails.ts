@@ -105,7 +105,7 @@ function instanceRailPairs({
  * nodes, read through each buffer subcircuit's reference ports: PU_REF/PD_REF
  * and PC_REF/GC_REF, or VDD/VSS. Capacitance plays no part.
  */
-function bufferRailPairs(netlist: SpiceNetlist): DieRailPair[] {
+export function dieRailPairs(netlist: SpiceNetlist): DieRailPair[] {
   const pairs: DieRailPair[] = []
   for (const instance of componentSubcircuit(netlist).elements) {
     if (instance.letter !== "X") continue
@@ -119,13 +119,6 @@ function bufferRailPairs(netlist: SpiceNetlist): DieRailPair[] {
     }
   }
   return pairs
-}
-
-/** Distinct power-to-return pairs. A shared clamp node still has a rail identity. */
-export function dieRailPairs(netlist: SpiceNetlist): DieRailPair[] {
-  return bufferRailPairs(netlist).filter(
-    ({ power, ground }) => !sameSpiceName(power, ground),
-  )
 }
 
 /** Die-side nodes of the converter's series package inductors. */
@@ -166,7 +159,7 @@ function isDieBiasSource({
 
 /** Source lines of the converter's ideal die bias sources. */
 function dieBiasElements(netlist: SpiceNetlist): SpiceElement[] {
-  const railNodes = bufferRailPairs(netlist).flatMap(({ power, ground }) => [
+  const railNodes = dieRailPairs(netlist).flatMap(({ power, ground }) => [
     power,
     ground,
   ])
@@ -219,7 +212,9 @@ export function withPackageDieRails({
   const inductive = inductiveDieNodes(component)
   const pairs = dieRailPairs(netlist).filter(
     ({ power, ground }) =>
-      inductive.has(power.toLowerCase()) || inductive.has(ground.toLowerCase()),
+      !sameSpiceName(power, ground) &&
+      (inductive.has(power.toLowerCase()) ||
+        inductive.has(ground.toLowerCase())),
   )
   const dieRailCapacitorNames = pairs.map((_, index) => `CDIE${index}`)
   const added = pairs.map(

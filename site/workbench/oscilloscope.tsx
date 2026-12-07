@@ -78,6 +78,8 @@ export function Oscilloscope({
     runs.findLast(
       (item) => item.id < run.id && item.simulationId === run.simulationId,
     )
+  let previousSignalRun: SimulationRun | undefined
+  if (compare && previous) previousSignalRun = signalRun(previous)
   return (
     <div className="wb-editor wb-scope">
       <div className="wb-tabs" role="tablist" aria-label="Oscilloscope mode">
@@ -137,8 +139,8 @@ export function Oscilloscope({
           <div className="wb-scope-content" role="tabpanel">
             <CaptureView
               key={run.id}
-              run={run}
-              previous={compare ? previous : undefined}
+              run={signalRun(run)}
+              previous={previousSignalRun}
               tab={tab}
             />
           </div>
@@ -146,6 +148,19 @@ export function Oscilloscope({
       )}
     </div>
   )
+}
+
+/** Limit all signal views to driver and receiver voltage probes. */
+function signalRun(run: SimulationRun): SimulationRun {
+  return {
+    ...run,
+    capture: {
+      ...run.capture,
+      probes: run.capture.probes.filter(
+        ({ quantity }) => quantity === undefined,
+      ),
+    },
+  }
 }
 
 /** Preserve instrument state while switching tabs within a single result. */
@@ -229,6 +244,12 @@ function CaptureView({
     readings[0] !== undefined && readings[1] !== undefined
       ? readings[1] - readings[0]
       : undefined
+  if (run.capture.probes.length === 0)
+    return (
+      <p className="wb-placeholder">
+        No signal voltage probes in this capture.
+      </p>
+    )
   if (tab === "Eye Diagram")
     return <ScopeEye run={run} points={points} labels={labels} />
   if (tab === "Measurements")

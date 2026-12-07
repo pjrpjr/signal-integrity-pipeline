@@ -7,7 +7,10 @@ import {
 import { captureIbisSources, type IbisSources } from "../../buffers"
 import { type SafeId, safeId, snapshot } from "../../kernel"
 import type { DielectricMaterials } from "../../rlgc"
-import type { PowerDeliveryNetwork } from "../../simulation"
+import {
+  type PowerDeliveryNetwork,
+  validatePowerDeliveryNetwork,
+} from "../../simulation"
 import { listChannelSimulations, validateNearbyGapMm } from "../signals"
 
 /** Board and model sources supplied to channel simulation planning. */
@@ -59,6 +62,8 @@ export function validatePlanningBoard({
 export function capturePlanInput(
   input: TransientChannelSimulationPlanInput,
 ): TransientChannelSimulationPlanInput {
+  if (input.powerDelivery !== undefined)
+    validatePowerDeliveryNetwork(input.powerDelivery)
   return Object.freeze({
     circuitJson: structuredClone(input.circuitJson),
     nearbyGapMm: input.nearbyGapMm,

@@ -5,181 +5,165 @@ import type {
   SupplyPowerDelivery,
 } from "./power-delivery-types"
 
-/** One named numeric field and the rule it must follow. */
-interface FieldCheck {
+/** Bound the size of decks that emit one SPICE branch per ball. */
+const MAX_BALLS_PER_RAIL = 1024
+
+/** Fail unless the value is a plain record. */
+function checkObject({ path, value }: { path: string; value: unknown }): void {
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    const prototype = Object.getPrototypeOf(value)
+    if (prototype === Object.prototype || prototype === null) return
+  }
+  fail("electrical_input", `${path} must be a plain object`)
+}
+
+/** Require each named value to be a finite positive number. */
+function checkPositive({
+  path,
+  fields,
+}: {
   path: string
-  value: unknown
-  rule: "positive" | "nonnegative" | "count"
-}
-
-/** True when `value` follows `rule`; counts are safe whole numbers of at least one. */
-function follows({ value, rule }: Omit<FieldCheck, "path">): boolean {
-  if (typeof value !== "number" || !Number.isFinite(value)) return false
-  if (rule === "count") return Number.isSafeInteger(value) && value >= 1
-  if (rule === "nonnegative") return value >= 0
-  return value > 0
-}
-
-/** The plain-English form of a rule for diagnostics. */
-function ruleText(rule: FieldCheck["rule"]): string {
-  if (rule === "count") return "a whole number of at least 1"
-  if (rule === "nonnegative") return "a finite number of at least 0"
-  return "a finite positive number"
-}
-
-/** Fail on the first field that breaks its rule, naming its path. */
-function checkFields(checks: readonly FieldCheck[]): void {
-  for (const { path, value, rule } of checks) {
-    if (follows({ value, rule })) continue
+  fields: Record<string, unknown>
+}): void {
+  for (const [field, value] of Object.entries(fields)) {
+    if (typeof value === "number" && Number.isFinite(value) && value > 0)
+      continue
     fail(
       "electrical_input",
-      `powerDelivery.${path} must be ${ruleText(rule)}, got ${String(value)}`,
+      `${path}.${field} must be a finite positive number, got ${String(value)}`,
     )
   }
 }
 
-/** Fail unless `value` is an object, naming its path. */
-function checkObject({ path, value }: { path: string; value: unknown }): void {
-  if (typeof value === "object" && value !== null) return
-  fail("electrical_input", `powerDelivery.${path} must be an object`)
+/** Require a positive whole count that can be represented exactly. */
+function checkCount({ path, value }: { path: string; value: number }): void {
+  if (Number.isSafeInteger(value) && value >= 1) return
+  fail(
+    "electrical_input",
+    `${path} must be a whole number of at least 1 and at most ${Number.MAX_SAFE_INTEGER}, got ${String(value)}`,
+  )
 }
 
-/** Field checks of one supply network. */
-function supplyChecks({
-  name,
+/** Check a supply's individual components and the equivalent decoupling branches. */
+function checkSupply({
+  path,
   supply,
 }: {
-  name: string
+  path: string
   supply: SupplyPowerDelivery
-}): FieldCheck[] {
-  const path = `supplies.${name}`
-  checkObject({ path: `${path}.regulator`, value: supply.regulator })
-  checkObject({ path: `${path}.plane`, value: supply.plane })
-  if (!Array.isArray(supply.decouplingCapacitors))
-    fail(
-      "electrical_input",
-      `powerDelivery.${path}.decouplingCapacitors must be an array`,
-    )
-  const groups = supply.decouplingCapacitors.flatMap(
-    (group, i): FieldCheck[] => [
-      {
-        path: `${path}.decouplingCapacitors[${i}].count`,
-        value: group.count,
-        rule: "count",
-      },
-      {
-        path: `${path}.decouplingCapacitors[${i}].capacitanceF`,
-        value: group.capacitanceF,
-        rule: "positive",
-      },
-      {
-        path: `${path}.decouplingCapacitors[${i}].seriesResistanceOhm`,
-        value: group.seriesResistanceOhm,
-        rule: "positive",
-      },
-      {
-        path: `${path}.decouplingCapacitors[${i}].seriesInductanceH`,
-        value: group.seriesInductanceH,
-        rule: "positive",
-      },
-    ],
-  )
-  return [
-    {
-      path: `${path}.regulator.resistanceOhm`,
-      value: supply.regulator.resistanceOhm,
-      rule: "positive",
+}): void {
+  checkObject({ path, value: supply })
+  const { regulator, plane, decouplingCapacitors } = supply
+  checkObject({ path: `${path}.regulator`, value: regulator })
+  checkPositive({
+    path: `${path}.regulator`,
+    fields: {
+      resistanceOhm: regulator.resistanceOhm,
+      inductanceH: regulator.inductanceH,
     },
-    {
-      path: `${path}.regulator.inductanceH`,
-      value: supply.regulator.inductanceH,
-      rule: "positive",
+  })
+  checkObject({ path: `${path}.plane`, value: plane })
+  checkPositive({
+    path: `${path}.plane`,
+    fields: {
+      capacitanceF: plane.capacitanceF,
+      seriesResistanceOhm: plane.seriesResistanceOhm,
     },
-    {
-      path: `${path}.plane.capacitanceF`,
-      value: supply.plane.capacitanceF,
-      rule: "positive",
-    },
-    {
-      path: `${path}.plane.seriesResistanceOhm`,
-      value: supply.plane.seriesResistanceOhm,
-      rule: "positive",
-    },
-    ...groups,
-  ]
+  })
+  if (!Array.isArray(decouplingCapacitors))
+    fail("electrical_input", `${path}.decouplingCapacitors must be an array`)
+  for (const [i, group] of decouplingCapacitors.entries()) {
+    const groupPath = `${path}.decouplingCapacitors[${i}]`
+    checkObject({ path: groupPath, value: group })
+    const { count, capacitanceF, seriesResistanceOhm, seriesInductanceH } =
+      group
+    checkCount({ path: `${groupPath}.count`, value: count })
+    checkPositive({
+      path: groupPath,
+      fields: { capacitanceF, seriesResistanceOhm, seriesInductanceH },
+    })
+    checkPositive({
+      path: groupPath,
+      fields: {
+        capacitanceF: capacitanceF * count,
+        seriesResistanceOhm: seriesResistanceOhm / count,
+        seriesInductanceH: seriesInductanceH / count,
+      },
+    })
+  }
 }
 
-/** Field checks of one chip's balls, vias and optional die decoupling. */
-function chipChecks({
-  name,
+/** Check a chip's declared parts and the values stamped for its parallel vias. */
+function checkChip({
+  path,
   chip,
 }: {
-  name: string
+  path: string
   chip: ChipPowerDelivery
-}): FieldCheck[] {
-  const path = `chips.${name}`
-  checkObject({ path: `${path}.balls`, value: chip.balls })
-  checkObject({ path: `${path}.via`, value: chip.via })
-  const checks: FieldCheck[] = [
-    { path: `${path}.balls.power`, value: chip.balls.power, rule: "count" },
-    { path: `${path}.balls.ground`, value: chip.balls.ground, rule: "count" },
-    { path: `${path}.via.count`, value: chip.via.count, rule: "count" },
-    {
-      path: `${path}.via.resistanceOhm`,
-      value: chip.via.resistanceOhm,
-      rule: "positive",
-    },
-    {
-      path: `${path}.via.inductanceH`,
-      value: chip.via.inductanceH,
-      rule: "positive",
-    },
-    {
-      path: `${path}.powerSpreadingInductanceH`,
-      value: chip.powerSpreadingInductanceH,
-      rule: "nonnegative",
-    },
-  ]
-  if (chip.groundSpreadingInductanceH !== undefined)
-    checks.push({
-      path: `${path}.groundSpreadingInductanceH`,
-      value: chip.groundSpreadingInductanceH,
-      rule: "nonnegative",
+}): void {
+  checkObject({ path, value: chip })
+  const { balls, via, die } = chip
+  checkObject({ path: `${path}.balls`, value: balls })
+  checkObject({ path: `${path}.via`, value: via })
+  checkCount({ path: `${path}.via.count`, value: via.count })
+  checkPositive({
+    path: `${path}.via`,
+    fields: { resistanceOhm: via.resistanceOhm, inductanceH: via.inductanceH },
+  })
+  for (const role of ["power", "ground"] as const) {
+    const ballPath = `${path}.balls.${role}`
+    checkCount({ path: ballPath, value: balls[role] })
+    if (balls[role] > MAX_BALLS_PER_RAIL)
+      fail(
+        "electrical_input",
+        `${ballPath} must be at most ${MAX_BALLS_PER_RAIL}, got ${balls[role]}`,
+      )
+    const vias = via.count * balls[role]
+    checkCount({ path: `${path}.via.count`, value: vias })
+    const field = `${role}SpreadingInductanceH` as const
+    let spreading = chip[field]
+    if (role === "ground" && spreading === undefined) spreading = 0
+    if (
+      typeof spreading !== "number" ||
+      !Number.isFinite(spreading) ||
+      spreading < 0
+    )
+      fail(
+        "electrical_input",
+        `${path}.${field} must be a finite number of at least 0, got ${String(spreading)}`,
+      )
+    checkPositive({
+      path: `${path}.via`,
+      fields: {
+        resistanceOhm: via.resistanceOhm / vias,
+        inductanceH: via.inductanceH / vias,
+      },
     })
-  if (chip.die === undefined) return checks
-  checkObject({ path: `${path}.die`, value: chip.die })
-  checks.push(
-    {
-      path: `${path}.die.capacitanceF`,
-      value: chip.die.capacitanceF,
-      rule: "positive",
+    checkPositive({
+      path,
+      fields: { [field]: via.inductanceH / vias + spreading },
+    })
+  }
+  if (die === undefined) return
+  checkObject({ path: `${path}.die`, value: die })
+  checkPositive({
+    path: `${path}.die`,
+    fields: {
+      capacitanceF: die.capacitanceF,
+      resistanceOhm: die.resistanceOhm,
     },
-    {
-      path: `${path}.die.resistanceOhm`,
-      value: chip.die.resistanceOhm,
-      rule: "positive",
-    },
-  )
-  return checks
+  })
 }
 
-/**
- * Check the shape and values of a power-delivery network before it is stamped:
- * resistances, inductances and capacitances finite and positive (spreading
- * inductances may be 0), counts safe whole numbers of at least 1. A failure
- * names the field, such as `powerDelivery.chips.U1.via.count`.
- */
+/** Diagnose invalid board power input before the pipeline starts extraction. */
 export function validatePowerDeliveryNetwork(
   network: PowerDeliveryNetwork,
 ): void {
-  checkObject({ path: "supplies", value: network.supplies })
-  checkObject({ path: "chips", value: network.chips })
-  for (const [name, supply] of Object.entries(network.supplies)) {
-    checkObject({ path: `supplies.${name}`, value: supply })
-    checkFields(supplyChecks({ name, supply }))
-  }
-  for (const [name, chip] of Object.entries(network.chips)) {
-    checkObject({ path: `chips.${name}`, value: chip })
-    checkFields(chipChecks({ name, chip }))
-  }
+  checkObject({ path: "powerDelivery", value: network })
+  checkObject({ path: "powerDelivery.supplies", value: network.supplies })
+  checkObject({ path: "powerDelivery.chips", value: network.chips })
+  for (const [name, supply] of Object.entries(network.supplies))
+    checkSupply({ path: `powerDelivery.supplies.${name}`, supply })
+  for (const [name, chip] of Object.entries(network.chips))
+    checkChip({ path: `powerDelivery.chips.${name}`, chip })
 }

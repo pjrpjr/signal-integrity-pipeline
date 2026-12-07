@@ -48,7 +48,7 @@ test("invalid power-delivery values fail with the path of the field", () => {
         ...BOARD_POWER_DELIVERY,
         chips: { TX: { ...DRIVER_CHIP, via: undefined } },
       },
-      "powerDelivery.chips.TX.via must be an object",
+      "powerDelivery.chips.TX.via must be a plain object",
     ],
     [
       {

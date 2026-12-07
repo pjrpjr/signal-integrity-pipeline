@@ -21,18 +21,31 @@ test("die rail and current probes name their rail port and quantity for each lis
     deck.probes.map((_, index) => index + 1),
   )
   assert.deepEqual(
-    rails.map(({ name, quantity }) => [name, quantity]),
+    rails.map(({ name, quantity, unit }) => [name, quantity, unit]),
     [
-      ["PDN_DIE_POWER_0_0", "rail_voltage"],
-      ["PDN_DIE_GROUND_0_0", "rail_voltage"],
-      ["PDN_POWER_CURRENT_0_0", "rail_current"],
-      ["PDN_DIE_POWER_1_0", "rail_voltage"],
-      ["PDN_DIE_GROUND_1_0", "rail_voltage"],
-      ["PDN_POWER_CURRENT_1_0", "rail_current"],
+      ["PDN_DIE_POWER_0_0", "rail_voltage", "V"],
+      ["PDN_DIE_GROUND_0_0", "rail_voltage", "V"],
+      ["PDN_DIE_SUPPLY_0_0", "rail_voltage", "V"],
+      ["PDN_POWER_CURRENT_0_0", "rail_current", "A"],
+      ["PDN_DIE_POWER_1_0", "rail_voltage", "V"],
+      ["PDN_DIE_GROUND_1_0", "rail_voltage", "V"],
+      ["PDN_DIE_SUPPLY_1_0", "rail_voltage", "V"],
+      ["PDN_POWER_CURRENT_1_0", "rail_current", "A"],
     ],
   )
   // Each chip's probes carry its own VDD and GND ports, not another chip's.
-  const [txPower, txGround, txCurrent, rxPower, rxGround, rxCurrent] = rails
+  const [
+    txPower,
+    txGround,
+    txSupply,
+    txCurrent,
+    rxPower,
+    rxGround,
+    rxSupply,
+    rxCurrent,
+  ] = rails
+  assert.equal(txSupply.referenceNode, txGround.signalNode)
+  assert.equal(rxSupply.referenceNode, rxGround.signalNode)
   assert.equal(txCurrent.signalSourceId, txPower.signalSourceId)
   assert.equal(rxCurrent.signalSourceId, rxPower.signalSourceId)
   assert.notEqual(txPower.signalSourceId, rxPower.signalSourceId)

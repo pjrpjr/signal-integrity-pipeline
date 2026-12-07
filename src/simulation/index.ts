@@ -39,6 +39,7 @@ export type {
   PowerDeliveryNetwork,
   SupplyPowerDelivery,
 } from "./power-delivery-types"
+export { validatePowerDeliveryNetwork } from "./power-delivery-validation"
 /** @internal */
 export {
   buildReceiverGraphs,
@@ -81,7 +82,6 @@ export type {
   SimulationPlan,
   VoltageProbePlan,
 } from "./types"
-
 export {
   type ReceiverThreshold,
   receiverThreshold,

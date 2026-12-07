@@ -66,6 +66,7 @@ type ChannelBuffer = Pick<
   | "spicePinMapping"
   | "metadata"
   | "warnings"
+  | "dieRailCapacitorNames"
   | "sourceEvidence"
 >
 
@@ -202,6 +203,7 @@ export class ChannelNetlistSolver extends BaseSolver {
             spicePinMapping,
             metadata,
             warnings,
+            dieRailCapacitorNames,
             sourceEvidence,
           }): ChannelBuffer => ({
             name,
@@ -209,6 +211,7 @@ export class ChannelNetlistSolver extends BaseSolver {
             spicePinMapping,
             metadata,
             warnings,
+            dieRailCapacitorNames,
             sourceEvidence,
           }),
         ),
