@@ -44,8 +44,13 @@ Branched routes remain unsupported. Inline IBIS coupled package matrices are
 validated before the deck is built and lowered to a passive lumped package. Unlisted
 pins follow the IBIS [Pin]/[Package] hierarchy and merged rail bus rules;
 missing or invalid matrix definitions still fail.
-Die POWER/GND references always connect directly to perfect rails;
-vendor package R/L/C remains between every mapped pin and its die node.
+Vendor package R/L/C sits between every mapped pin and its die node, including
+mapped POWER and GND pins. Die power and ground reach the board rails only
+through those package branches, so outputs that switch together pull the die
+supply down and lift the die ground (simultaneous switching noise). Each die
+power and ground pair is joined by the summed IBIS C_comp of its buffers; IBIS 4.x
+gives no other on-die capacitance. Map at least one POWER and one GND pin per
+driver, or its die rails follow the board rails directly.
 
 The TSX examples use the pinned `@tscircuit/core` preview. Place transient
 simulations and eye diagrams directly under the board, including when it

@@ -27,6 +27,8 @@ const DISPLAY_SAMPLE_COUNT = 101
 /** Caption font size as a share of the plot width, so it fits on one line. */
 const CAPTION_WIDTH_RATIO = 43
 const PATTERN = "0101"
+/** Smallest die rail excursion that counts as simultaneous switching noise. */
+const MIN_RAIL_NOISE_VOLTS = 0.1
 
 /** Save the converter's actual pullup and pulldown nodes, inside the driver instance. */
 function withDieRailProbes({
@@ -75,7 +77,7 @@ function withDieRailProbes({
   }
 }
 
-test("reproduces ideal die rails during simultaneous switching on eight outputs", async () => {
+test("package die rails droop and bounce while eight outputs switch together", async () => {
   const context = {
     runSolver: createNativeSolver(),
     progress: () => undefined,
@@ -116,12 +118,13 @@ test("reproduces ideal die rails during simultaneous switching on eight outputs"
       )
     }
   }
-  // Reproduction of the README limitation "Die POWER/GND references always
-  // connect directly to perfect rails": eight outputs switch together, yet
-  // the die supply and ground never move. A fix that models simultaneous
-  // switching noise flips these two assertions and redraws the snapshot.
-  assert.deepEqual([...new Set(power.voltageLevels)], [POWER_VOLTS])
-  assert.deepEqual([...new Set(ground.voltageLevels)], [GROUND_VOLTS])
+  // The die rails reach the board rails through the package power and ground
+  // balls, so eight outputs switching together pull the die supply down and
+  // lift the die ground.
+  const powerDroopVolts = POWER_VOLTS - Math.min(...power.voltageLevels)
+  const groundBounceVolts = Math.max(...ground.voltageLevels) - GROUND_VOLTS
+  assert.ok(powerDroopVolts > MIN_RAIL_NOISE_VOLTS, `${powerDroopVolts}`)
+  assert.ok(groundBounceVolts > MIN_RAIL_NOISE_VOLTS, `${groundBounceVolts}`)
 
   const displayIndices = routeDisplayItems({
     items: capture.timestampsSeconds.map((_, index) => index),
