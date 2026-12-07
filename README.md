@@ -44,8 +44,16 @@ Branched routes remain unsupported. Inline IBIS coupled package matrices are
 validated before the deck is built and lowered to a passive lumped package. Unlisted
 pins follow the IBIS [Pin]/[Package] hierarchy and merged rail bus rules;
 missing or invalid matrix definitions still fail.
-Die POWER/GND references always connect directly to perfect rails;
+By default, die POWER/GND references connect directly to perfect rails;
 vendor package R/L/C remains between every mapped pin and its die node.
+Pass `powerDelivery` to `RoutedPipelineSolver` to replace those perfect rails
+with a lumped board power-delivery network (PDN): on-die capacitance, the
+vendor rail package, one via per rail ball, a plane pair, decoupling capacitors
+with their series resistance (ESR) and series inductance (ESL), and the
+regulator. Every value is supplied by the caller; none is extracted from the
+board yet. The capture then adds `PDN_DIE_POWER_<n>` and `PDN_DIE_GROUND_<n>`
+for each driving chip and `PDN_POWER_CURRENT_<n>` (1 V per ampere) for each
+power ball, so simultaneous switching noise (SSN) is visible at the die.
 
 The TSX examples use the pinned `@tscircuit/core` preview. Place transient
 simulations and eye diagrams directly under the board, including when it
@@ -150,6 +158,7 @@ flowchart TD
   chips --> s4
   s1 --> s4["4. Allocate SPICE nodes and compile one IBIS model per step into the channel netlist<br/><small>buffers, simulation</small>"]
   s2 --> s5["5. Assemble delay-bounded coupled ladders with via and oblique corrections into one deck<br/><small>simulation</small>"]
+  pdn[/"Optional board power-delivery network<br/>(caller-supplied lumped values)"/] -->|"replaces perfect die rails"| s5
   s3 --> s5
   s4 --> s5
   s5 --> s6["6. Run one transient per channel simulation and admit only complete probe vectors<br/><small>simulation</small>"]
