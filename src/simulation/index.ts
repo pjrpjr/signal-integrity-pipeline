@@ -30,6 +30,10 @@ export {
   namespaceSpice,
   voltageSourceTerminals,
 } from "./netlist"
+export type {
+  DecouplingCapacitorGroup,
+  PowerDeliveryNetwork,
+} from "./power-delivery"
 /** @internal */
 export {
   buildReceiverGraphs,

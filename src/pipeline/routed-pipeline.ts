@@ -113,6 +113,7 @@ export const routedStages = [
           options: plan.networkOptions,
           warnings: plan.warnings,
           artifactPrefix: plan.sections.artifactPrefix,
+          powerDelivery: p.inputProblem.powerDelivery,
         })),
     ],
   ),

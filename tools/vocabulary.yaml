@@ -27,6 +27,7 @@ domain:
   dash: one mark in a dashed line
   fault: a diagnostic tied to specific contacts or copper
   ideal: an electrical connection with no extracted impedance
+  delivery: how supply current reaches a chip; the power-delivery network (PDN) is the board path from the regulator to its rail balls
   legend: the explanation of a drawing's symbols and colors
   scene: the records and annotations used to draw one view
   short: an unintended electrical connection

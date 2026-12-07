@@ -7,6 +7,7 @@ import {
 import { captureIbisSources, type IbisSources } from "../../buffers"
 import { type SafeId, safeId, snapshot } from "../../kernel"
 import type { DielectricMaterials } from "../../rlgc"
+import type { PowerDeliveryNetwork } from "../../simulation"
 import { listChannelSimulations, validateNearbyGapMm } from "../signals"
 
 /** Board and model sources supplied to channel simulation planning. */
@@ -17,6 +18,8 @@ export interface TransientChannelSimulationPlanInput {
   readonly captureDrivers?: boolean
   readonly disabledAggressorPorts?: readonly SourcePortId[]
   readonly materials?: DielectricMaterials
+  /** Board power-delivery network behind every chip's rail balls; omitted keeps ideal die rails. */
+  readonly powerDelivery?: PowerDeliveryNetwork
 }
 
 /** A named simulation declaration and its validated artifact ID. */
@@ -62,6 +65,7 @@ export function capturePlanInput(
     captureDrivers: input.captureDrivers,
     disabledAggressorPorts: snapshot(input.disabledAggressorPorts),
     materials: snapshot(input.materials),
+    powerDelivery: snapshot(input.powerDelivery),
     ibisSources: captureIbisSources(input.ibisSources),
   })
 }

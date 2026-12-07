@@ -34,6 +34,7 @@ import {
 import { branchSaves } from "./branch-saves"
 import { routedRequest } from "./channel-transient-analysis"
 import { namespaceSpice } from "./netlist"
+import { type PowerDeliveryDeck, powerDeliveryDeck } from "./power-delivery"
 import type { RoutedDeck, RouteNetworkInput } from "./route-inputs"
 import {
   type RouteContactKey,
@@ -94,7 +95,13 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
     const { copperGeometry, extracted, channelNetlist, options, materials } =
       this.input
     const { geometry, copperScope: scope } = copperGeometry
-    const { models, receiverPaths, plan } = channelNetlist
+    const { receiverPaths, plan } = channelNetlist
+    const delivery = powerDelivery({ input: this.input })
+    const models = delivery?.models ?? channelNetlist.models
+    const instanceNodeMap = {
+      ...channelNetlist.nodeMap,
+      ...delivery?.railNodes,
+    }
     const { durationSeconds, maxStepSeconds: stepSeconds } = plan
     const probes = [...plan.probes]
     const circuit = cloneCircuitJson(channelNetlist.circuitJson)
@@ -188,7 +195,7 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
       const header = spiceSubcircuitHeader(model.source)!
       const nodes = spiceWords(header[1]).map((terminal) => {
         return routedNode({
-          nodeMap: channelNetlist.nodeMap,
+          nodeMap: instanceNodeMap,
           id: model.spicePinMapping[terminal],
         })
       })
@@ -205,6 +212,7 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
       )
     }
     for (const collection of [
+      delivery?.lines ?? [],
       aliases,
       ladder.lines,
       oblique.lines,
@@ -243,6 +251,8 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
         })
       }
     }
+    for (const probe of delivery?.probes ?? [])
+      probes.push({ ...probe, column: probes.length + 1 })
     // Only save receiver nodes and behavioural-source branch dependencies; the engine exposes the resulting vectors.
     const probeNodes = probes.flatMap((probe) => [
       probe.signalNode,
@@ -679,6 +689,23 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
       )
     return drawing
   }
+}
+
+/** The board PDN deck when the input asks for one; ideal die rails otherwise. */
+function powerDelivery({
+  input,
+}: {
+  input: RouteNetworkInput
+}): PowerDeliveryDeck | undefined {
+  const { powerDelivery: network, channelNetlist } = input
+  if (network === undefined) return undefined
+  return powerDeliveryDeck({
+    network,
+    models: channelNetlist.models,
+    nodeMap: channelNetlist.nodeMap,
+    groundSourcePortId: channelNetlist.groundSourcePortId,
+    firstColumn: 1,
+  })
 }
 
 /** Every physical port was allocated by the channel netlist. */

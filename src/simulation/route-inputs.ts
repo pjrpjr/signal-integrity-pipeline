@@ -2,6 +2,7 @@ import type { CopperGeometry, SourcePortId, SourceTraceId } from "../board"
 import type { Snapshot } from "../kernel"
 import type { DielectricMaterials, TransmissionLineRlgc } from "../rlgc"
 import type { ChannelNetlist } from "./channel-netlist"
+import type { PowerDeliveryNetwork } from "./power-delivery"
 import type { VoltageProbePlan } from "./types"
 
 /** Settings for the route ladder mesh and convergence. */
@@ -30,6 +31,8 @@ export interface RouteNetworkInput {
   options: RouteCompileOptions
   warnings: readonly string[]
   artifactPrefix: string
+  /** Board PDN behind every chip's rail balls; omitted keeps ideal die rails. */
+  powerDelivery?: PowerDeliveryNetwork
 }
 /** Executable SPICE input and evidence for one routed transient. */
 export type RoutedDeck = Snapshot<{
