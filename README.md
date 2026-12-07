@@ -189,7 +189,7 @@ flowchart TD
   s1 --> s2["2. Cut the scoped copper into straight sections over their reference planes<br/><small>board</small>"]
   s2 --> s3["3. Calculate each unique cross-section's coupled RLGC matrices<br/><small>rlgc</small>"]
   chips --> s4
-  s1 --> s4["4. Allocate SPICE nodes and compile one IBIS model per step into the channel netlist<br/><small>buffers, simulation</small>"]
+  s1 --> s4["4. Allocate SPICE nodes and compile IBIS models with package-fed die rails into the channel netlist<br/><small>buffers, simulation</small>"]
   s2 --> s5["5. Assemble delay-bounded coupled ladders with via and oblique corrections into one deck<br/><small>simulation</small>"]
   pdn[/"Optional board power-delivery network<br/>(caller-supplied lumped values)"/] -->|"validates input and derived values"| s1
   pdn -->|"adds board PDN behind package rails"| s5

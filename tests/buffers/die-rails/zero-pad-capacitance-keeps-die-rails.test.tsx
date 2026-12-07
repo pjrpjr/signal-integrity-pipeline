@@ -2,11 +2,9 @@ import { test } from "bun:test"
 import assert from "node:assert/strict"
 import { createNativeSolver } from "../../../src/adapters"
 import {
-  componentSubcircuit,
   DIE_RAIL_CAPACITANCE_FARADS,
   dieRailPairs,
-  parseSpiceNetlist,
-  sameSpiceName,
+  packageRails,
 } from "../../../src/buffers"
 import { RoutedPipelineSolver } from "../../../src/pipeline"
 import { renderSsnByteLane } from "../../fixtures/ssn-byte-lane"
@@ -28,24 +26,14 @@ test("die rails and their capacitor do not depend on the pads' C_comp", async ()
   assert.equal(netlist.models.length, 2)
   for (const model of netlist.models) {
     assert.ok(!model.source.includes("Ccomp PAD PD_REF 1e-12"))
-    const parsed = parseSpiceNetlist(model.source)
-    const [pair, ...others] = dieRailPairs(parsed)
+    const [pair, ...others] = dieRailPairs(packageRails(model.metadata))
     assert.deepEqual(others, [])
-    const elements = componentSubcircuit(parsed).elements
-    // Only the package branch reaches each die rail: no source ties it to ground.
-    const grounded = elements.filter(
-      ({ letter, nodes }) => letter === "V" && sameSpiceName(nodes[1], "0"),
-    )
-    assert.deepEqual(grounded, [])
-    const capacitors = elements.filter(
-      ({ letter, nodes }) =>
-        letter === "C" &&
-        sameSpiceName(nodes[0], pair.power) &&
-        sameSpiceName(nodes[1], pair.ground),
-    )
-    assert.deepEqual(
-      capacitors.map(({ value }) => value),
-      [DIE_RAIL_CAPACITANCE_FARADS],
-    )
+    assert.ok(!model.source.includes("VDIE"))
+    const capacitors = model.source
+      .split("\n")
+      .filter((line) => line.startsWith("CDIE"))
+    assert.deepEqual(capacitors, [
+      `CDIE0 ${pair.power} ${pair.ground} ${DIE_RAIL_CAPACITANCE_FARADS}`,
+    ])
   }
 }, 60_000)

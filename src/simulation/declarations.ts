@@ -574,6 +574,7 @@ export function modelRunDefinition({
       references,
       corner: "typical",
       packagePolicy,
+      packageDieRails: "package",
     },
     run: {
       duration: plan.durationSeconds * MILLISECONDS_PER_SECOND,

@@ -1,6 +1,7 @@
 import { test } from "bun:test"
 import assert from "node:assert/strict"
 import { cju } from "@tscircuit/circuit-json-util"
+import { packageRails } from "../../../src/buffers"
 import { ChannelNetlistSolver } from "../../../src/simulation"
 import { ChannelFixture } from "../../fixtures/channel-fixture"
 import { fixturePortId } from "../../fixtures/channel-netlist"
@@ -16,7 +17,7 @@ const physicalSeparateClampIbis = separateClampIbis
     "-10 0.1 0.1 0.1\n-0.5 0 0 0\n10 0 0 0",
   )
 
-test("binds package parasitics and a separate power clamp bias", async () => {
+test("binds package parasitics and a separate power clamp rail", async () => {
   const circuitJson = await renderSignals({
     tree: <ChannelFixture route="series" separateClampRail />,
     expectedErrors: ["pcb_port_not_connected_error"],
@@ -55,22 +56,19 @@ test("binds package parasitics and a separate power clamp bias", async () => {
     electricalLines.filter((line) => line.startsWith("R")),
     [`RPHYSICAL0 ${seriesInput} ${seriesOutput} 33`],
   )
-  for (const { source, spicePinMapping } of models) {
+  for (const { source, metadata } of models) {
     const lines = source.split("\n")
     assert.ok(lines.includes("RPKG0 PAD0 PKGR0 0.2"))
     assert.ok(lines.includes("LPKG0 PKGR0 PKGL0 2e-9"))
     assert.match(source, /^CPKG0a PAD0 /m)
     assert.match(source, /^CPKG0b PKGL0 /m)
-    // The power-clamp argument follows the signal, pullup and pulldown.
-    const buffer = lines.find((line) => line.startsWith("XBUF0 "))
-    assert.ok(buffer)
-    const clampDie = buffer.split(" ")[4]
-    assert.ok(clampDie.startsWith("DIE"))
-    const branch = lines.find((line) =>
-      line.startsWith(`RPKG${clampDie.slice(3)} `),
+    const rails = packageRails(metadata)
+    const clampRail = rails.railPins.find(({ roles }) =>
+      roles.includes("powerClamp"),
     )
-    assert.ok(branch)
-    const [, terminal] = branch.split(" ")
-    assert.equal(nodeMap[spicePinMapping[terminal]], clampNode)
+    assert.ok(clampRail)
+    assert.ok(clampRail.packageElements.some((name) => name.startsWith("RPKG")))
+    assert.equal(rails.buffers[0].nodes.powerClamp, clampRail.dieNode)
+    assert.equal(nodeMap[clampRail.port], clampNode)
   }
 })
