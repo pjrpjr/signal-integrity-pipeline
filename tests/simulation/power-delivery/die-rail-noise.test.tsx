@@ -3,21 +3,16 @@ import { expect, test } from "bun:test"
 import assert from "node:assert/strict"
 import { createNativeSolver } from "../../../src/adapters"
 import { routeDisplayItems } from "../../../src/board"
-import { sha256 } from "../../../src/kernel"
 import { RoutedPipelineSolver } from "../../../src/pipeline"
-import {
-  type ChannelNetlist,
-  ChannelTransientAnalysisSolver,
-  type RoutedDeck,
-  routeWaveformDrawing,
-  type VoltageProbePlan,
-} from "../../../src/simulation"
-import { routedRequest } from "../../../src/simulation/channel-transient-analysis"
+import { routeWaveformDrawing } from "../../../src/simulation"
+import { BOARD_POWER_DELIVERY } from "../../fixtures/power-delivery"
 import { renderSsnByteLane, SSN_LANE_COUNT } from "../../fixtures/ssn-byte-lane"
 
 /** Nominal voltages of the synthetic driver model, relative to simulation ground. */
 const POWER_VOLTS = 1.5
 const GROUND_VOLTS = 0
+/** Smallest rail noise this board must show when all eight outputs switch together. */
+const MINIMUM_NOISE_VOLTS = 0.05
 /** One bit at 800 Mbps takes 1.25 ns. */
 const UNIT_INTERVAL_SECONDS = 1.25e-9
 /** Check the output logic level late in each bit, after the edge settles. */
@@ -28,78 +23,25 @@ const DISPLAY_SAMPLE_COUNT = 101
 const CAPTION_WIDTH_RATIO = 43
 const PATTERN = "0101"
 
-/** Save the converter's actual pullup and pulldown nodes, inside the driver instance. */
-function withDieRailProbes({
-  compiled,
-  netlist,
-}: {
-  compiled: RoutedDeck
-  netlist: ChannelNetlist
-}): RoutedDeck {
-  const driverIndex = netlist.models.findIndex((model) =>
-    model.metadata.pins.some((pin) => pin.runState.mode === "output"),
-  )
-  assert.ok(driverIndex >= 0, "expected a driving IBIS instance")
-  const driver = netlist.models[driverIndex]
-  const [pin] = driver.metadata.pins
-  const buffer = driver.source
-    .split("\n")
-    .find((line) => line.startsWith("XBUF0 "))
-  assert.ok(buffer, "expected the first buffer in the driver instance")
-  // XBUF0 connects to the die pad, pullup, pulldown and then the other terminals.
-  const [, , pullup, pulldown] = buffer.split(" ")
-  assert.ok(pullup && pulldown)
-  const rails = [
-    { name: "Die power", terminal: pullup, port: pin.references.pullup },
-    { name: "Die ground", terminal: pulldown, port: pin.references.pulldown },
-  ]
-  const railProbes = rails.map(
-    ({ name, terminal, port }, index): VoltageProbePlan => ({
-      name,
-      simulationVoltageProbeId: `die_rail_${index}`,
-      column: compiled.probes.length + index + 1,
-      signalSourceId: port,
-      signalNode: `xibis${driverIndex}.${terminal.toLowerCase()}`,
-      referenceSourceId: netlist.groundSourcePortId,
-      referenceNode: "0",
-    }),
-  )
-  const saves = railProbes.map(({ signalNode }) => `v(${signalNode})`).join(" ")
-  assert.ok(compiled.deck.includes("\n.save "))
-  const deck = compiled.deck.replace("\n.save ", `\n.save ${saves} `)
-  return {
-    ...compiled,
-    deck,
-    probes: [...compiled.probes, ...railProbes],
-    requestSha256: sha256(JSON.stringify(routedRequest({ deck }))),
-  }
-}
-
-test("reproduces ideal die rails during simultaneous switching on eight outputs", async () => {
-  const context = {
-    runSolver: createNativeSolver(),
-    progress: () => undefined,
-  }
+test("droops die power and bounces die ground through the board power-delivery network", async () => {
+  const board = await renderSsnByteLane({
+    switchingLaneCount: SSN_LANE_COUNT,
+    pattern: PATTERN,
+  })
   const pipeline = new RoutedPipelineSolver({
-    input: await renderSsnByteLane({
-      switchingLaneCount: SSN_LANE_COUNT,
-      pattern: PATTERN,
-    }),
-    context,
+    input: { ...board, powerDelivery: BOARD_POWER_DELIVERY },
+    context: { runSolver: createNativeSolver(), progress: () => undefined },
   })
-  pipeline.solveUntilStage("ChannelTransientAnalysisSolver")
-  const [netlist] = pipeline.stageOutput("ChannelNetlistSolver").value
+  await pipeline.solveAsync()
+  const [copper] = pipeline.stageOutput("CopperGeometryExtractionSolver").value
   const [compiled] = pipeline.stageOutput("ChannelNetworkAssemblySolver").value
-  const [board] = pipeline.stageOutput("CopperGeometryExtractionSolver").value
-  const transient = new ChannelTransientAnalysisSolver({
-    compiled: withDieRailProbes({ compiled, netlist }),
-    artifactPrefix: "ssn-byte-lane",
-    context,
-  })
-  await transient.stepAsync()
-  const { value: capture } = transient.getOutput()
-  const drivers = capture.probes.filter(({ name }) => name.endsWith("_1"))
-  const [power, ground] = capture.probes.slice(-2)
+  const [capture] = pipeline.stageOutput("ChannelTransientAnalysisSolver").value
+  const drivers = capture.probes.filter(
+    ({ name }) => name.startsWith("DQ") && name.endsWith("_1"),
+  )
+  const power = capture.probes.find(({ name }) => name === "PDN_DIE_POWER_0")
+  const ground = capture.probes.find(({ name }) => name === "PDN_DIE_GROUND_0")
+  assert.ok(power && ground)
   assert.equal(drivers.length, SSN_LANE_COUNT)
   for (const [bit, level] of Array.from(PATTERN).entries()) {
     const sampleTimeSeconds =
@@ -116,12 +58,12 @@ test("reproduces ideal die rails during simultaneous switching on eight outputs"
       )
     }
   }
-  // Reproduction of the README limitation "Die POWER/GND references always
-  // connect directly to perfect rails": eight outputs switch together, yet
-  // the die supply and ground never move. A fix that models simultaneous
-  // switching noise flips these two assertions and redraws the snapshot.
-  assert.deepEqual([...new Set(power.voltageLevels)], [POWER_VOLTS])
-  assert.deepEqual([...new Set(ground.voltageLevels)], [GROUND_VOLTS])
+  // The die rails now reach the supply through the vendor package and the board
+  // network instead of ideal sources, so eight outputs switching together move them.
+  const droop = POWER_VOLTS - Math.min(...power.voltageLevels)
+  const bounce = Math.max(...ground.voltageLevels) - GROUND_VOLTS
+  assert.ok(droop > MINIMUM_NOISE_VOLTS, `die power droop ${droop} V`)
+  assert.ok(bounce > MINIMUM_NOISE_VOLTS, `die ground bounce ${bounce} V`)
 
   const displayIndices = routeDisplayItems({
     items: capture.timestampsSeconds.map((_, index) => index),
@@ -129,7 +71,7 @@ test("reproduces ideal die rails during simultaneous switching on eight outputs"
   })
   const traces = [...drivers, power, ground]
   const drawing = routeWaveformDrawing({
-    board,
+    board: copper,
     probes: traces.map(({ name, sourcePortId }) => ({
       name,
       sourcePortId,
