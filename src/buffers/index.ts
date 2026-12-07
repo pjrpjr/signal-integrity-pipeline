@@ -37,6 +37,7 @@ export {
   type SpiceParameters,
   type SpiceSubcircuit,
   sameSpiceName,
+  spiceElementWords,
 } from "./spice-netlist"
 export { spiceNumber } from "./spice-number"
 export type {
