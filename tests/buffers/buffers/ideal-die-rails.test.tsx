@@ -1,19 +1,17 @@
-import "graphics-debug/matcher"
-import { expect, test } from "bun:test"
+import { test } from "bun:test"
 import assert from "node:assert/strict"
 import { createNativeSolver } from "../../../src/adapters"
-import { routeDisplayItems } from "../../../src/board"
 import { sha256 } from "../../../src/kernel"
 import { RoutedPipelineSolver } from "../../../src/pipeline"
 import {
   type ChannelNetlist,
   ChannelTransientAnalysisSolver,
   type RoutedDeck,
-  routeWaveformDrawing,
   type VoltageProbePlan,
 } from "../../../src/simulation"
 import { routedRequest } from "../../../src/simulation/channel-transient-analysis"
 import { renderSsnByteLane, SSN_LANE_COUNT } from "../../fixtures/ssn-byte-lane"
+import { matchWaveformSnapshot } from "../../fixtures/waveform-snapshot"
 
 /** Nominal voltages of the synthetic driver model, relative to simulation ground. */
 const POWER_VOLTS = 1.5
@@ -22,10 +20,6 @@ const GROUND_VOLTS = 0
 const UNIT_INTERVAL_SECONDS = 1.25e-9
 /** Check the output logic level late in each bit, after the edge settles. */
 const BIT_SAMPLE_FRACTION = 0.8
-/** Limit the SVG to roughly one displayed point per 50 ps of the capture. */
-const DISPLAY_SAMPLE_COUNT = 101
-/** Caption font size as a share of the plot width, so it fits on one line. */
-const CAPTION_WIDTH_RATIO = 43
 const PATTERN = "0101"
 
 /** Save the converter's actual pullup and pulldown nodes, inside the driver instance. */
@@ -123,45 +117,19 @@ test("reproduces ideal die rails during simultaneous switching on eight outputs"
   assert.deepEqual([...new Set(power.voltageLevels)], [POWER_VOLTS])
   assert.deepEqual([...new Set(ground.voltageLevels)], [GROUND_VOLTS])
 
-  const displayIndices = routeDisplayItems({
-    items: capture.timestampsSeconds.map((_, index) => index),
-    limit: DISPLAY_SAMPLE_COUNT,
-  })
   const traces = [...drivers, power, ground]
-  const drawing = routeWaveformDrawing({
-    board,
-    probes: traces.map(({ name, sourcePortId }) => ({
-      name,
-      sourcePortId,
-      near: name.endsWith("_1"),
-    })),
-    capture: {
-      ...capture,
-      timestampsSeconds: displayIndices.map(
-        (index) => capture.timestampsSeconds[index],
-      ),
-      probes: traces.map((trace) => ({
-        ...trace,
-        voltageLevels: displayIndices.map(
-          (index) => trace.voltageLevels[index],
-        ),
+  matchWaveformSnapshot({
+    state: {
+      board,
+      probes: traces.map(({ name, sourcePortId }) => ({
+        name,
+        sourcePortId,
+        near: name.endsWith("_1"),
       })),
+      durationSeconds: compiled.durationSeconds,
+      running: false,
     },
-    durationSeconds: compiled.durationSeconds,
-    running: false,
-  })
-  const camera = drawing.rects?.find(({ label }) => label === "camera")
-  assert.ok(camera)
-  assert.ok(drawing.texts)
-  const caption = {
-    x: camera.center.x,
-    y: camera.center.y + camera.height / 2,
-    text: "Eight switching outputs (dashed) · Die power and ground (solid)",
-    fontSize: camera.width / CAPTION_WIDTH_RATIO,
-    anchorSide: "bottom_center" as const,
-  }
-  const captioned = { ...drawing, texts: [...drawing.texts, caption] }
-  await expect(captioned).toMatchGraphicsSvg(import.meta.path, {
-    backgroundColor: "#ffffff",
+    capture: { ...capture, probes: traces },
+    testPath: import.meta.path,
   })
 }, 60_000)
