@@ -54,6 +54,27 @@ warnings; each pad's C_comp stays between the pad and its pulldown reference.
 Map at least one POWER and one GND pin per driver, or its die rails follow the
 board rails directly.
 
+The board rails behind those balls are ideal unless you pass `powerDelivery` to
+`RoutedPipelineSolver`. It describes a lumped board power-delivery network
+(PDN) in two maps. `supplies` is keyed by board net name, such as `VDDQ`: the
+regulator's resistance and inductance between the declared supply and a plane
+node, the plane-pair capacitance, and groups of decoupling capacitors with
+their series resistance (ESR) and series inductance (ESL). Every plane and
+decoupling capacitor returns to the negative node of the source that drives
+the net, so a `VDDQ` supply referenced to `VSSQ` returns there. `chips` is
+keyed by component name, such as `U1`: power and ground ball counts, vias per
+ball, plane spreading inductance and optional on-die decoupling, which
+replaces the assumed die capacitor. The chip's rail pins are the ports its IBIS
+pins name as pullup, pulldown and clamp references. N balls stamp N copies of
+each rail pin's parsed package branch, so package R, L and shunt C scale for
+any branch layout; a coupling to another pin stays on one copy. Other parts on
+a supply net stay on the ideal supply node. Every value comes from the caller;
+nothing is extracted from the board yet. The capture adds
+`PDN_DIE_POWER_<i>_<k>` and `PDN_DIE_GROUND_<i>_<k>` for each die rail pair
+and `PDN_POWER_CURRENT_<i>_<j>` (1 V per ampere, positive into the chip) for
+each power pin, where `<i>` is the chip's IBIS model in deck order. Their
+`quantity` field keeps them out of the signal waveform views.
+
 The TSX examples use the pinned `@tscircuit/core` preview. Place transient
 simulations and eye diagrams directly under the board, including when it
 contains cached subcircuits. Core checks endpoint connectivity and routing,
@@ -75,7 +96,7 @@ Hold the other lanes with `pattern="0"` or `"1"`. Omitted seeds are spread by
 channel name, and so are aggressor PRBS seeds, so those lanes switch
 independently; `aggressorPattern="clock"` toggles every aggressor together.
 With package die rails, this pattern shows simultaneous switching noise on
-the die supply as well as crosstalk.
+the die supply as well as crosstalk; `powerDelivery` adds the board's share.
 
 ngspice must already be installed; `createNativeSolver({ tools: { ngspice } })`
 accepts an executable path. No package install or solver download happens during
@@ -165,6 +186,7 @@ flowchart TD
   chips --> s4
   s1 --> s4["4. Allocate SPICE nodes and compile one IBIS model per step into the channel netlist<br/><small>buffers, simulation</small>"]
   s2 --> s5["5. Assemble delay-bounded coupled ladders with via and oblique corrections into one deck<br/><small>simulation</small>"]
+  pdn[/"Optional board power-delivery network<br/>(caller-supplied lumped values)"/] -->|"adds board PDN behind package rails"| s5
   s3 --> s5
   s4 --> s5
   s5 --> s6["6. Run one transient per channel simulation and admit only complete probe vectors<br/><small>simulation</small>"]
