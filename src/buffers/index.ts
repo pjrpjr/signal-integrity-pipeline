@@ -12,8 +12,10 @@ export {
 export {
   componentSubcircuit,
   DIE_RAIL_CAPACITANCE_FARADS,
+  DIE_RAIL_CAPACITANCE_WARNING,
   type DieRailPair,
   dieRailPairs,
+  withDieRailElements,
 } from "./die-rails"
 export { edgeDurationSeconds } from "./edge-duration"
 export type {

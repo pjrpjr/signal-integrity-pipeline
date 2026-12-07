@@ -57,6 +57,7 @@ export type CompiledIbisComponent = ConvertedGeneralIbisComponent & {
   pipelineId: string
   input: ModelRunDefinition
   sourceEvidence: SourceEvidence
+  dieRailCapacitorNames: string[]
 }
 
 /**

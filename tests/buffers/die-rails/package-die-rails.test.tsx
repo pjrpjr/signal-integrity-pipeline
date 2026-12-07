@@ -10,10 +10,10 @@ import {
   type ChannelNetlist,
   ChannelTransientAnalysisSolver,
   type RoutedDeck,
+  routedRequest,
   routeWaveformDrawing,
   type VoltageProbePlan,
 } from "../../../src/simulation"
-import { routedRequest } from "../../../src/simulation/channel-transient-analysis"
 import { renderSsnByteLane, SSN_LANE_COUNT } from "../../fixtures/ssn-byte-lane"
 
 /** Nominal voltages of the synthetic driver model, relative to simulation ground. */
