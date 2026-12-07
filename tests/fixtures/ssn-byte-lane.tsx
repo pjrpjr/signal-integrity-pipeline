@@ -12,6 +12,15 @@ const BIT_RATE = "800Mbps"
 const TRACE_LENGTH_MM = 25
 const LANE_PITCH_MM = 0.8
 const TRACE_WIDTH_MM = 0.2
+/** Place each termination resistor just beyond the receiver pads. */
+const TERMINATION_OFFSET_MM = 2.5
+/** Board width without terminations, and the extra width that keeps the resistors on the board. */
+const BOARD_WIDTH_MM = 32
+const TERMINATION_BOARD_EXTRA_MM = 10
+/** Every other resistor sits this much further out. */
+const TERMINATION_STAGGER_MM = 2
+/** An 0402 resistor's pads sit half a millimetre either side of its center. */
+const TERMINATION_PAD_OFFSET_MM = 0.5
 /** Keep the supply and ground pads outside the data channel. */
 const RAIL_PAD_OFFSET_MM = 4
 const GROUND_PIN = "9"
@@ -129,16 +138,71 @@ export interface SsnByteLaneOptions {
   switchingLaneCount?: number
   /** Bits every switching lane sends at the same time (default "0101"). */
   pattern?: string
+  /** Bits the other lanes hold (default "0"). */
+  quietPattern?: string
+  /** A resistor of this many ohms from every receiver pin to ground, as a known load (default none). */
+  terminationOhm?: number
+}
+
+/** One termination resistor from a receiver data pin to ground. */
+function Termination({
+  lane,
+  index,
+  y,
+  ohm,
+}: {
+  lane: string
+  index: number
+  y: number
+  ohm: number
+}): JSX.Element {
+  // Stagger neighbouring resistors so their courtyards do not overlap.
+  const x =
+    TRACE_LENGTH_MM / 2 +
+    TERMINATION_OFFSET_MM +
+    (index % 2) * TERMINATION_STAGGER_MM
+  return (
+    <>
+      <resistor
+        name={`RTERM_${lane}`}
+        resistance={ohm}
+        footprint="0402"
+        pcbX={x}
+        pcbY={y}
+        connections={{ pin2: "net.GND" }}
+      />
+      <via
+        name={`GND_RTERM_${lane}`}
+        pcbX={x + TERMINATION_PAD_OFFSET_MM}
+        pcbY={y}
+        fromLayer="top"
+        toLayer="bottom"
+        holeDiameter={0.15}
+        outerDiameter={0.3}
+        connectsTo={`.RTERM_${lane} > .pin2`}
+      />
+      <trace
+        from={`.RX > .${lane}`}
+        to={`.RTERM_${lane} > .pin1`}
+        pcbPath={[`.RX > .${lane}`, `.RTERM_${lane} > .pin1`]}
+        width={TRACE_WIDTH_MM}
+      />
+    </>
+  )
 }
 
 /** Render straight top-layer traces above a common ground plane. */
 export default function SsnByteLane({
   switchingLaneCount = LANE_COUNT,
   pattern = "0101",
+  quietPattern = "0",
+  terminationOhm,
 }: SsnByteLaneOptions): JSX.Element {
+  let width = BOARD_WIDTH_MM
+  if (terminationOhm !== undefined) width += TERMINATION_BOARD_EXTRA_MM
   return (
     <board
-      width={32}
+      width={width}
       height={12}
       layers={4}
       thickness={1.6}
@@ -151,6 +215,14 @@ export default function SsnByteLane({
       <ByteLaneChip name="RX" x={TRACE_LENGTH_MM / 2} />
       <net name="GND" />
       <net name="VDD" />
+      {lanes.map(({ name, y }, index) => {
+        if (terminationOhm === undefined) return null
+        return (
+          <Fragment key={name}>
+            <Termination lane={name} index={index} y={y} ohm={terminationOhm} />
+          </Fragment>
+        )
+      })}
       <copperpour name="RETURN" layer="inner1" connectsTo="net.GND" unbroken />
       <trace
         from=".TX > .VDD"
@@ -172,7 +244,7 @@ export default function SsnByteLane({
         bitRate={BIT_RATE}
       >
         {lanes.map(({ name }, index) => {
-          let lanePattern = "0"
+          let lanePattern = quietPattern
           if (index < switchingLaneCount) lanePattern = pattern
           return (
             <Fragment key={name}>

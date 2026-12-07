@@ -41,6 +41,7 @@ import { electricalSources } from "./netlist"
 import type { TraceContacts } from "./route-inputs"
 import type {
   CircuitNodes,
+  ElectricalSources,
   RunControls,
   SimulationModeling,
   SimulationPlan,
@@ -78,6 +79,8 @@ export type ChannelNetlist = Pick<
     nodeMap: CircuitNodes["mapping"]
     groundSourcePortId: CircuitNodes["groundSourcePortId"]
     electricalLines: string[]
+    /** Each ideal supply or voltage source and the nodes it drives, for the optional board power-delivery network. */
+    supplyBindings: ElectricalSources["sourceBindings"]
     models: ChannelBuffer[]
   }>
 
@@ -86,6 +89,7 @@ interface ChannelNetlistState {
   plan: SimulationPlan
   nodes: CircuitNodes
   electricalLines: string[]
+  supplyBindings: ElectricalSources["sourceBindings"]
   sources: Produced<ValidatedIbisSources>
   scope: ArtifactScope
 }
@@ -144,10 +148,12 @@ export class ChannelNetlistSolver extends BaseSolver {
     })
     const [plan] = plans
     const scope = rootScope("buffers").child(artifactPrefix)
+    const electrical = electricalSources({ circuit, modeling, nodes })
     return {
       plan,
       nodes,
-      electricalLines: electricalSources({ circuit, modeling, nodes }).lines,
+      electricalLines: electrical.lines,
+      supplyBindings: electrical.sourceBindings,
       sources: validateIbisSources({ models: plan.models, ibisSources, scope }),
       scope,
     }
@@ -175,6 +181,7 @@ export class ChannelNetlistSolver extends BaseSolver {
     plan,
     nodes,
     electricalLines,
+    supplyBindings,
     sources,
     scope,
   }: ChannelNetlistState): void {
@@ -187,6 +194,7 @@ export class ChannelNetlistSolver extends BaseSolver {
         nodeMap: nodes.mapping,
         groundSourcePortId: nodes.groundSourcePortId,
         electricalLines,
+        supplyBindings,
         models: this.models.map(
           ({
             name,

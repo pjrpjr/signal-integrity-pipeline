@@ -2,7 +2,7 @@ import type { CopperGeometry, SourcePortId, SourceTraceId } from "../board"
 import type { Snapshot } from "../kernel"
 import type { DielectricMaterials, TransmissionLineRlgc } from "../rlgc"
 import type { ChannelNetlist } from "./channel-netlist"
-import type { PowerDeliveryNetwork } from "./power-delivery"
+import type { PowerDeliveryNetwork } from "./power-delivery-types"
 import type { VoltageProbePlan } from "./types"
 
 /** Settings for the route ladder mesh and convergence. */
@@ -31,7 +31,7 @@ export interface RouteNetworkInput {
   options: RouteCompileOptions
   warnings: readonly string[]
   artifactPrefix: string
-  /** Board PDN behind every chip's rail balls; omitted keeps ideal board rails. */
+  /** Board PDN behind the listed chips' rail balls; omitted keeps ideal board rails. */
   powerDelivery?: PowerDeliveryNetwork
 }
 /** Executable SPICE input and evidence for one routed transient. */
@@ -58,4 +58,6 @@ interface RoutedProbeCapture {
   name: string
   sourcePortId: SourcePortId
   voltageLevels: number[]
+  /** Set on power-delivery probes; a rail current is recorded as 1 V per ampere. */
+  quantity?: VoltageProbePlan["quantity"]
 }

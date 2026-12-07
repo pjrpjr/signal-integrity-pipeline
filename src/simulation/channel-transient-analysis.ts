@@ -108,7 +108,11 @@ export class ChannelTransientAnalysisSolver extends BaseSolver {
   override visualize(): GraphicsObject {
     const { compiled, board } = this.input
     const routes = compiled.evidence.routes as DeckRouteEvidence[] | undefined
-    const probes = compiled.probes.map((probe) => ({
+    // Die rail voltages and rail currents are not signals: keep them off the signal axes.
+    const signals = compiled.probes.filter(
+      (probe) => probe.quantity === undefined,
+    )
+    const probes = signals.map((probe) => ({
       name: probe.name,
       sourcePortId: probe.signalSourceId,
       near:
@@ -119,12 +123,23 @@ export class ChannelTransientAnalysisSolver extends BaseSolver {
     return routeWaveformDrawing({
       board,
       probes,
-      capture: this.output?.value,
+      capture: signalCapture(this.output?.value),
       durationSeconds: compiled.durationSeconds,
       threshold: this.input.threshold,
       running: this.running,
       error,
     })
+  }
+}
+
+/** The capture with only its signal probes, for the waveform view. */
+function signalCapture(
+  capture: RoutedCapture | undefined,
+): RoutedCapture | undefined {
+  if (capture === undefined) return undefined
+  return {
+    ...capture,
+    probes: capture.probes.filter((probe) => probe.quantity === undefined),
   }
 }
 
@@ -171,12 +186,29 @@ function completedCapture({
     kind: "completed",
     qualification: "candidate-unqualified",
     timestampsSeconds: rows.map((row) => row[0]),
-    probes: compiled.probes.map((probe, i) => ({
-      name: probe.name,
-      sourcePortId: probe.signalSourceId,
-      voltageLevels: rows.map((row) => row[i + 1]),
-    })),
+    probes: compiled.probes.map((probe, i) =>
+      capturedProbe({ probe, rows, i }),
+    ),
   })
+}
+
+/** One probe's samples; power-delivery probes keep their quantity. */
+function capturedProbe({
+  probe,
+  rows,
+  i,
+}: {
+  probe: RoutedDeck["probes"][number]
+  rows: SpiceProbeRow[]
+  i: number
+}): RoutedCapture["probes"][number] {
+  const captured: RoutedCapture["probes"][number] = {
+    name: probe.name,
+    sourcePortId: probe.signalSourceId,
+    voltageLevels: rows.map((row) => row[i + 1]),
+  }
+  if (probe.quantity === undefined) return captured
+  return { ...captured, quantity: probe.quantity }
 }
 
 const solverDiagnostics = ["error", "fatal", "aborted", "timestep too small"]

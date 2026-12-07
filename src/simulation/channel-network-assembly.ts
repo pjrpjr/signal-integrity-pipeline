@@ -339,7 +339,7 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
         "Oblique surrogate blocked by an intervening local infinite reference plane is recorded as shielded,",
         "with plane-edge/aperture fringing omitted.",
       ].join(" "),
-      "Power rail wires are ideal AC electrodes: their longitudinal impedance and power-plane impedance are omitted.",
+      powerRailWarning(delivery),
       [
         `${external.length} external neighbour port bodies have open/ideal-logical terminations`,
         "without additional vendor die models; actual endpoint IDs are recorded.",
@@ -691,6 +691,13 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
   }
 }
 
+/** What the deck assumes about the board power rails. */
+function powerRailWarning(delivery: PowerDeliveryDeck | undefined): string {
+  if (delivery === undefined)
+    return "Power rail wires are ideal AC electrodes: their longitudinal impedance and power-plane impedance are omitted."
+  return "Listed chips' rail balls reach the caller's lumped power-delivery network; its values are declared, not extracted from the board, and other rail wires stay ideal."
+}
+
 /** The board PDN deck when the input asks for one; ideal board rails otherwise. */
 function powerDelivery({
   input,
@@ -699,13 +706,7 @@ function powerDelivery({
 }): PowerDeliveryDeck | undefined {
   const { powerDelivery: network, channelNetlist } = input
   if (network === undefined) return undefined
-  return powerDeliveryDeck({
-    network,
-    models: channelNetlist.models,
-    nodeMap: channelNetlist.nodeMap,
-    groundSourcePortId: channelNetlist.groundSourcePortId,
-    firstColumn: 1,
-  })
+  return powerDeliveryDeck({ network, netlist: channelNetlist })
 }
 
 /** Every physical port was allocated by the channel netlist. */

@@ -5,14 +5,16 @@ import { createNativeSolver } from "../../../src/adapters"
 import { routeDisplayItems } from "../../../src/board"
 import { RoutedPipelineSolver } from "../../../src/pipeline"
 import { routeWaveformDrawing } from "../../../src/simulation"
-import { BOARD_POWER_DELIVERY } from "../../fixtures/power-delivery"
+import {
+  BOARD_POWER_DELIVERY,
+  byteLaneCapture,
+  DRIVER_CHIP,
+  driverRailNoise,
+} from "../../fixtures/power-delivery"
 import { renderSsnByteLane, SSN_LANE_COUNT } from "../../fixtures/ssn-byte-lane"
 
-/** Nominal voltages of the synthetic driver model, relative to simulation ground. */
+/** Nominal power voltage of the synthetic driver model, relative to simulation ground. */
 const POWER_VOLTS = 1.5
-const GROUND_VOLTS = 0
-/** Smallest rail noise this board must show when all eight outputs switch together. */
-const MINIMUM_NOISE_VOLTS = 0.05
 /** One bit at 800 Mbps takes 1.25 ns. */
 const UNIT_INTERVAL_SECONDS = 1.25e-9
 /** Check the output logic level late in each bit, after the edge settles. */
@@ -22,6 +24,20 @@ const DISPLAY_SAMPLE_COUNT = 101
 /** Caption font size as a share of the plot width, so it fits on one line. */
 const CAPTION_WIDTH_RATIO = 43
 const PATTERN = "0101"
+/**
+ * The driver behind vias of negligible impedance landing on the ideal supply
+ * (no supply network listed): its die rails then see the package alone.
+ */
+const PACKAGE_ONLY = {
+  supplies: {},
+  chips: {
+    TX: {
+      ...DRIVER_CHIP,
+      via: { count: 1, resistanceOhm: 1e-9, inductanceH: 1e-15 },
+      powerSpreadingInductanceH: 0,
+    },
+  },
+}
 
 test("droops die power and bounces die ground through the board power-delivery network", async () => {
   const board = await renderSsnByteLane({
@@ -43,7 +59,10 @@ test("droops die power and bounces die ground through the board power-delivery n
   const ground = capture.probes.find(
     ({ name }) => name === "PDN_DIE_GROUND_0_0",
   )
-  assert.ok(power && ground)
+  const current = capture.probes.find(
+    ({ name }) => name === "PDN_POWER_CURRENT_0_0",
+  )
+  assert.ok(power && ground && current)
   assert.equal(drivers.length, SSN_LANE_COUNT)
   for (const [bit, level] of Array.from(PATTERN).entries()) {
     const sampleTimeSeconds =
@@ -60,12 +79,21 @@ test("droops die power and bounces die ground through the board power-delivery n
       )
     }
   }
-  // The die rails reach the supply through the vendor package and the board
-  // network, so eight outputs switching together move them.
-  const droop = POWER_VOLTS - Math.min(...power.voltageLevels)
-  const bounce = Math.max(...ground.voltageLevels) - GROUND_VOLTS
-  assert.ok(droop > MINIMUM_NOISE_VOLTS, `die power droop ${droop} V`)
-  assert.ok(bounce > MINIMUM_NOISE_VOLTS, `die ground bounce ${bounce} V`)
+  // The board network's vias and plane add impedance in series with the
+  // package, so the same switching moves the die rails further than the
+  // package alone does.
+  const boardNoise = driverRailNoise(capture)
+  const packageNoise = driverRailNoise(
+    await byteLaneCapture({
+      pattern: PATTERN,
+      powerDelivery: PACKAGE_ONLY,
+    }),
+  )
+  assert.ok(boardNoise.droopVolts > packageNoise.droopVolts)
+  assert.ok(boardNoise.bounceVolts > packageNoise.bounceVolts)
+  // The supply delivers charge into the chip while its die power droops.
+  const deepest = power.voltageLevels.indexOf(Math.min(...power.voltageLevels))
+  assert.ok(current.voltageLevels[deepest] > 0)
 
   const displayIndices = routeDisplayItems({
     items: capture.timestampsSeconds.map((_, index) => index),

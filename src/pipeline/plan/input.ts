@@ -18,7 +18,7 @@ export interface TransientChannelSimulationPlanInput {
   readonly captureDrivers?: boolean
   readonly disabledAggressorPorts?: readonly SourcePortId[]
   readonly materials?: DielectricMaterials
-  /** Board power-delivery network behind every chip's rail balls; omitted keeps ideal board rails. */
+  /** Board power-delivery network behind the listed chips' rail balls; omitted keeps ideal board rails. */
   readonly powerDelivery?: PowerDeliveryNetwork
 }
 

@@ -49,6 +49,11 @@ export interface VoltageProbePlan {
   referenceSourceId: SourcePortId | SourceNetId | null
   signalNode: string
   referenceNode: string
+  /**
+   * Set only on power-delivery probes: a die rail voltage, or a rail current
+   * recorded as 1 V per ampere. Waveform and eye views show only signal probes.
+   */
+  quantity?: "rail_voltage" | "rail_current"
 }
 /** Run controls lowered from channel declarations for the IBIS converter. */
 export interface RunControls {

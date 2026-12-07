@@ -31,10 +31,11 @@ export {
   voltageSourceTerminals,
 } from "./netlist"
 export type {
+  ChipPowerDelivery,
   DecouplingCapacitorGroup,
   PowerDeliveryNetwork,
-} from "./power-delivery"
-export type { RailBalls } from "./rail-balls"
+  SupplyPowerDelivery,
+} from "./power-delivery-types"
 /** @internal */
 export {
   buildReceiverGraphs,
