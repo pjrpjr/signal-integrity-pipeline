@@ -45,7 +45,6 @@ import {
 import { routeOblique } from "./route-oblique"
 import { routeTransitions } from "./route-transitions"
 import { routedControl } from "./routed-control"
-import { spiceSubcircuitHeader, spiceWords } from "./spice-header"
 import { findClosestWirePoints } from "./wire-proximity"
 
 /** Small series resistance joins aliases without creating an ideal-voltage loop (ohms). */
@@ -97,7 +96,7 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
     const { geometry, copperScope: scope } = copperGeometry
     const { receiverPaths, plan } = channelNetlist
     const delivery = powerDelivery({ input: this.input })
-    const models = delivery?.models ?? channelNetlist.models
+    const { models } = channelNetlist
     const { durationSeconds, maxStepSeconds: stepSeconds } = plan
     const probes = [...plan.probes]
     const circuit = cloneCircuitJson(channelNetlist.circuitJson)
@@ -184,21 +183,15 @@ export class ChannelNetworkAssemblySolver extends BaseSolver {
     ]
     const saved: string[] = []
     for (const [i, model] of models.entries()) {
-      const component = delivery?.components[i]
       const namespaced = namespaceSpice({
         source: model.source,
         prefix: `I${i}`,
-        component: component?.name,
       })
-      const terminals =
-        component?.ports ?? spiceWords(spiceSubcircuitHeader(model.source)![1])
-      const nodes = terminals.map((terminal) => {
-        const id = model.spicePinMapping[terminal]
-        return (
-          delivery?.railNodes[i]?.[id] ??
-          routedNode({ nodeMap: channelNetlist.nodeMap, id })
-        )
-      })
+      const nodes = Object.entries(model.spicePinMapping).map(
+        ([terminal, id]) =>
+          delivery?.railNodes[i]?.[terminal] ??
+          routedNode({ nodeMap: channelNetlist.nodeMap, id }),
+      )
       saved.push(
         ...branchSaves({
           source: namespaced.source,

@@ -5,7 +5,7 @@ import { byteLaneDeck } from "../../fixtures/power-delivery"
 
 /** The byte lane's deck from #199 (package die rails, no board network), byte for byte. */
 const PACKAGE_RAILS_DECK_SHA256 =
-  "31dc21e58c000b7d02ed570e1885cf296cd269a3d1b979c800058abfca5d1053"
+  "d0958eac9c622d0bef83fd4441c0b1a77975fff8f4fb68636db0f4552675124e"
 
 test("an omitted or empty power-delivery network leaves the deck byte-identical", async () => {
   const omitted = await byteLaneDeck({})

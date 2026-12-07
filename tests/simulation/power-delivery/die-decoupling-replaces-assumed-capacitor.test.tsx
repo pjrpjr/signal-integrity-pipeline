@@ -23,8 +23,8 @@ test("a chip's on-die decoupling replaces the assumed die capacitor and lowers i
     .split("\n")
     .filter((line) => line.endsWith(` ${DIE_RAIL_CAPACITANCE_FARADS}`))
   assert.equal(assumed.length, 1)
-  assert.ok(deck.includes(`RPDNDIE0 DIE9 PDNDIE0 ${DIE.resistanceOhm}`))
-  assert.ok(deck.includes(`CPDNDIE0 PDNDIE0 DIE8 ${DIE.capacitanceF}`))
+  assert.ok(deck.includes(`RPDNDIE0 PKGL9 PDNDIE0 ${DIE.resistanceOhm}`))
+  assert.ok(deck.includes(`CPDNDIE0 PDNDIE0 PKGL8 ${DIE.capacitanceF}`))
 
   const assumedNoise = driverRailNoise(
     await byteLaneCapture({ powerDelivery: BOARD_POWER_DELIVERY }),

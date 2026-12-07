@@ -1,10 +1,6 @@
 import type { cju } from "@tscircuit/circuit-json-util"
 import type { SourcePortId } from "../board"
-import {
-  componentSubcircuit,
-  packageRailBranch,
-  type SpiceNetlist,
-} from "../buffers"
+import { type BufferPackageOptions, packageRails } from "../buffers"
 import type { ChannelNetlist } from "./channel-netlist"
 import { fail } from "./diagnostics"
 import type {
@@ -18,7 +14,10 @@ import type { SpiceNodeName } from "./types"
 export type BoardRecords = ReturnType<typeof cju>
 
 /** Compiled buffers as the channel netlist publishes them. */
-export type NetlistModel = ChannelNetlist["models"][number]
+type NetlistModel = ChannelNetlist["models"][number]
+
+/** Electrical nodes and ideal supplies available when compiling or wiring a model. */
+export type RailBoard = Pick<ChannelNetlist, "nodeMap" | "supplyBindings">
 
 /** IBIS reference roles whose ports are power rails; the others in `GROUND_ROLES` are returns. */
 const POWER_ROLES = ["pullup", "powerClamp"] as const
@@ -37,6 +36,8 @@ export interface RailBinding {
   index: number
   port: SourcePortId
   terminal: string
+  physicalPin?: string
+  packageBoardNode: string
   dieNode: string
   boardNode: SpiceNodeName
   feedNode: SpiceNodeName
@@ -65,7 +66,7 @@ function modelChipName({
   model,
 }: {
   db: BoardRecords
-  model: NetlistModel
+  model: Pick<NetlistModel, "spicePinMapping">
 }): string | undefined {
   for (const port of Object.values(model.spicePinMapping)) {
     const record = db.source_port.get(port)
@@ -74,6 +75,31 @@ function modelChipName({
     if (component?.name !== undefined) return component.name
   }
   return undefined
+}
+
+/** Find the board power settings for a compiled component, when its chip is listed. */
+function chipSetting({
+  db,
+  network,
+  model,
+  modelIndex,
+}: {
+  db: BoardRecords
+  network: PowerDeliveryNetwork
+  model: Pick<NetlistModel, "spicePinMapping">
+  modelIndex: number
+}): RailSettings | undefined {
+  const name = modelChipName({ db, model })
+  if (name === undefined || !Object.hasOwn(network.chips, name)) return
+  const delivery = network.chips[name]
+  return {
+    modelIndex,
+    name,
+    delivery: {
+      ...delivery,
+      groundSpreadingInductanceH: delivery.groundSpreadingInductanceH ?? 0,
+    },
+  }
 }
 
 /** Find each listed chip and its IBIS models. */
@@ -88,17 +114,8 @@ export function chipSettings({
 }): RailSettings[] {
   const settings: RailSettings[] = []
   for (const [modelIndex, model] of netlist.models.entries()) {
-    const name = modelChipName({ db, model })
-    if (name === undefined || !Object.hasOwn(network.chips, name)) continue
-    const delivery = network.chips[name]
-    settings.push({
-      modelIndex,
-      name,
-      delivery: {
-        ...delivery,
-        groundSpreadingInductanceH: delivery.groundSpreadingInductanceH ?? 0,
-      },
-    })
+    const chip = chipSetting({ db, network, model, modelIndex })
+    if (chip !== undefined) settings.push(chip)
   }
   for (const name of Object.keys(network.chips)) {
     if (settings.some((chip) => chip.name === name)) continue
@@ -114,32 +131,43 @@ export function chipSettings({
 export function railBindings({
   settings,
   model,
-  parsed,
   netlist,
   planes,
 }: {
   settings: RailSettings
-  model: NetlistModel
-  parsed: SpiceNetlist
-  netlist: ChannelNetlist
+  model: Pick<NetlistModel, "metadata">
+  netlist: RailBoard
   planes: readonly SupplyPlane[]
 }): RailBinding[] {
-  const power = new Set<SourcePortId>()
-  const ground = new Set<SourcePortId>()
-  for (const { references } of model.metadata.pins) {
-    for (const role of POWER_ROLES) power.add(references[role])
-    for (const role of GROUND_ROLES) ground.add(references[role])
-  }
-  const seen = new Set<SourcePortId>()
+  const { railPins } = packageRails(model.metadata)
   const bindings: RailBinding[] = []
   let powerIndex = 0
   let groundIndex = 0
   const { modelIndex, delivery } = settings
-  for (const terminal of componentSubcircuit(parsed).ports) {
-    const port = model.spicePinMapping[terminal]
-    if (seen.has(port) || (!power.has(port) && !ground.has(port))) continue
-    const { dieNode } = packageRailBranch({ netlist: parsed, terminal })
-    if (dieNode === undefined) continue
+  for (const pin of railPins) {
+    const {
+      port,
+      subcircuitPort,
+      physicalPin,
+      boardNode: packageBoardNode,
+      dieNode,
+    } = pin
+    const group = railPins.filter(
+      ({ boardNode }) => boardNode === packageBoardNode,
+    )
+    // A merged branch starts at the canonical terminal if mapped. Otherwise
+    // the converter connects its internal board node to the first mapped alias.
+    const connected =
+      group.find(({ subcircuitPort }) => subcircuitPort === packageBoardNode) ??
+      group[0]
+    if (pin !== connected) continue
+    const power = group.some(({ roles }) =>
+      POWER_ROLES.some((role) => roles.includes(role)),
+    )
+    const ground = group.some(({ roles }) =>
+      GROUND_ROLES.some((role) => roles.includes(role)),
+    )
+    if (!power && !ground) continue
     const boardNode = netlist.nodeMap[port]
     const plane = planes.find((candidate) => candidate.supplyNode === boardNode)
     const source = netlist.supplyBindings.find(
@@ -147,17 +175,16 @@ export function railBindings({
     )
     const isReturn =
       boardNode === "0" ||
-      planes.some((candidate) => candidate.returnNode === boardNode)
+      netlist.supplyBindings.some(
+        (candidate) => candidate.negativeNode === boardNode,
+      )
     let role: RailBinding["role"] = "ground"
     let index = groundIndex
     let name = `${modelIndex}G${index}`
     let feedNode = boardNode
     let currentNode: string | undefined
     let returnNode: string | undefined
-    if (
-      plane !== undefined ||
-      (power.has(port) && (source !== undefined || !isReturn))
-    ) {
+    if (plane !== undefined || (power && (source !== undefined || !isReturn))) {
       role = "power"
       index = powerIndex++
       name = `${modelIndex}P${index}`
@@ -171,7 +198,9 @@ export function railBindings({
       modelIndex,
       index,
       port,
-      terminal,
+      terminal: subcircuitPort,
+      physicalPin,
+      packageBoardNode,
       dieNode,
       boardNode,
       feedNode,
@@ -181,9 +210,36 @@ export function railBindings({
       role,
       ballCount: delivery.balls[role],
     })
-    seen.add(port)
   }
   return bindings
+}
+
+/** Pass ball counts for connected physical pins and choose any explicit die decoupling. */
+export function bufferPackageOptions({
+  model,
+  modelIndex,
+  network,
+  netlist,
+  planes,
+  db,
+}: {
+  model: Pick<NetlistModel, "metadata" | "spicePinMapping">
+  modelIndex: number
+  network: PowerDeliveryNetwork
+  netlist: RailBoard
+  planes: readonly SupplyPlane[]
+  db: BoardRecords
+}): BufferPackageOptions | undefined {
+  const settings = chipSetting({ db, network, model, modelIndex })
+  if (settings === undefined) return
+  const rails = railBindings({ settings, model, netlist, planes })
+  const balls = rails.flatMap(({ physicalPin, ballCount }) => {
+    if (physicalPin === undefined || ballCount === 1) return []
+    return [[physicalPin, ballCount] as const]
+  })
+  const options: BufferPackageOptions = { die: settings.delivery.die }
+  if (balls.length > 0) options.ballCounts = Object.fromEntries(balls)
+  return options
 }
 
 /**
@@ -197,7 +253,7 @@ export function supplyPlanes({
   db,
 }: {
   network: PowerDeliveryNetwork
-  netlist: ChannelNetlist
+  netlist: RailBoard
   db: BoardRecords
 }): SupplyPlane[] {
   const nodeMap: Readonly<Record<string, SpiceNodeName>> = netlist.nodeMap

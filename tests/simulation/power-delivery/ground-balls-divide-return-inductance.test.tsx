@@ -19,11 +19,11 @@ test("two return balls halve the via inductance and reduce switching ground boun
     lines.find((line) => line.startsWith("LPDN0G0 ")),
     `LPDN0G0 PDN0G0R PDNBALL0G0 ${DRIVER_CHIP.via.inductanceH / 2}`,
   )
-  const packageInductors = lines.filter(
-    (line) => line.startsWith("LPKG8 ") || line.startsWith("LPKG8_BALL1 "),
-  )
-  assert.equal(packageInductors.length, 3) // One RX branch and two in parallel at TX.
-  assert.ok(packageInductors.every((line) => line.endsWith(" 5e-10")))
+  const packageInductances = lines
+    .filter((line) => line.startsWith("LPKG8 "))
+    .map((line) => Number(line.split(" ").at(-1)))
+  // The converter reduces two parallel TX balls to one branch. RX has one ball.
+  assert.deepEqual(packageInductances, [2.5e-10, 5e-10])
   const base = driverRailNoise(
     await byteLaneCapture({ powerDelivery: BOARD_POWER_DELIVERY }),
   )

@@ -85,6 +85,7 @@ export const routedStages = [
         .stageOutput("TransientChannelSimulationPlanSolver")
         .value.map((plan, i) => ({
           ...plan.bindings,
+          powerDelivery: p.inputProblem.powerDelivery,
           board: {
             copperScope: p.stageOutput("CopperGeometryExtractionSolver").value[
               i

@@ -86,3 +86,30 @@ export function withAssumedDieDecoupling(
     warnings: [...result.warnings, DIE_RAIL_CAPACITANCE_WARNING],
   }
 }
+
+/** Series resistance and capacitance across each die supply and return pair. */
+export interface DieDecoupling {
+  capacitanceF: number
+  resistanceOhm: number
+}
+
+/** Add caller-supplied decoupling in series with its resistance. */
+export function withExplicitDieDecoupling({
+  result,
+  die,
+}: {
+  result: ConvertedGeneralIbisComponent
+  die: DieDecoupling
+}): ConvertedGeneralIbisComponent {
+  const elements = dieRailPairs(packageRails(result.metadata)).flatMap(
+    ({ power, ground }, index) => [
+      `RPDNDIE${index} ${power} PDNDIE${index} ${die.resistanceOhm}`,
+      `CPDNDIE${index} PDNDIE${index} ${ground} ${die.capacitanceF}`,
+    ],
+  )
+  if (elements.length === 0) return result
+  return {
+    ...result,
+    source: withDieRailElements({ source: result.source, elements }),
+  }
+}

@@ -1,21 +1,10 @@
 import { cju } from "@tscircuit/circuit-json-util"
-import { cloneCircuitJson, type SourcePortId } from "../board"
-import {
-  componentSubcircuit,
-  DIE_RAIL_CAPACITANCE_WARNING,
-  dieRailPairs,
-  parseSpiceNetlist,
-  type RailBallCount,
-  type SpiceNetlist,
-  type SpiceSubcircuit,
-  withDieRailElements,
-  withParallelRailBalls,
-} from "../buffers"
+import { cloneCircuitJson } from "../board"
+import { dieRailPairs, packageRails } from "../buffers"
 import type { ChannelNetlist } from "./channel-netlist"
 import { chipProbes, type PowerDeliveryProbe } from "./power-delivery-probes"
 import {
   chipSettings,
-  type NetlistModel,
   type RailBinding,
   type RailSettings,
   railBindings,
@@ -35,12 +24,10 @@ export interface PowerDeliveryEvidence {
   bindings: ResolvedRailBinding[]
 }
 
-/** The PDN's socket bindings, model edits, probes and board SPICE lines. */
+/** The board power network's terminal bindings, probes and SPICE lines. */
 export interface PowerDeliveryDeck {
-  models: NetlistModel[]
   /** Port overrides are isolated to their corresponding IBIS instance. */
-  railNodes: Record<number, Record<SourcePortId, SpiceNodeName>>
-  components: Record<number, Pick<SpiceSubcircuit, "name" | "ports">>
+  railNodes: Record<number, Record<SpiceNodeName, SpiceNodeName>>
   lines: string[]
   probes: PowerDeliveryProbe[]
   evidence: PowerDeliveryEvidence
@@ -119,43 +106,6 @@ function railLines({
   return lines
 }
 
-/** Replace only the assumed capacitors recorded when the IBIS model was compiled. */
-function withDieDecoupling({
-  model,
-  parsed,
-  die,
-}: {
-  model: NetlistModel
-  parsed: SpiceNetlist
-  die: NonNullable<ChipPowerDelivery["die"]>
-}): NetlistModel {
-  const pairs = dieRailPairs(parsed).filter(
-    ({ power, ground }) => power.toLowerCase() !== ground.toLowerCase(),
-  )
-  const names = new Set(model.dieRailCapacitorNames)
-  const component = componentSubcircuit(parsed)
-  const removed = component.elements.filter(
-    ({ name, letter }) => letter === "C" && names.has(name),
-  )
-  const added = pairs.flatMap(({ power, ground }, k) => [
-    `RPDNDIE${k} ${power} PDNDIE${k} ${die.resistanceOhm}`,
-    `CPDNDIE${k} PDNDIE${k} ${ground} ${die.capacitanceF}`,
-  ])
-  return {
-    ...model,
-    source: withDieRailElements({
-      source: model.source,
-      component,
-      removed,
-      added,
-    }),
-    warnings: model.warnings.filter(
-      (warning) => warning !== DIE_RAIL_CAPACITANCE_WARNING,
-    ),
-    dieRailCapacitorNames: [],
-  }
-}
-
 /** Resolve and stamp the requested board power-delivery network. */
 export function powerDeliveryDeck({
   network,
@@ -168,26 +118,15 @@ export function powerDeliveryDeck({
   const supplies = supplyPlanes({ network, netlist, db })
   const chips = chipSettings({ network, netlist, db })
   const lines = supplies.flatMap(planeLines)
-  const models = [...netlist.models]
   const railNodes: PowerDeliveryDeck["railNodes"] = {}
-  const components: PowerDeliveryDeck["components"] = {}
   const probes: PowerDeliveryProbe[] = []
   const bindings: ResolvedRailBinding[] = []
   for (const settings of chips) {
     const { modelIndex, delivery } = settings
-    const model = models[modelIndex]
-    const parsed = parseSpiceNetlist(model.source)
-    const { name, ports } = componentSubcircuit(parsed)
-    components[modelIndex] = { name, ports }
-    const rails = railBindings({
-      settings,
-      model,
-      parsed,
-      netlist,
-      planes: supplies,
-    })
+    const model = netlist.models[modelIndex]
+    const rails = railBindings({ settings, model, netlist, planes: supplies })
     railNodes[modelIndex] = Object.fromEntries(
-      rails.map(({ port, ballNode }) => [port, ballNode]),
+      rails.map(({ terminal, ballNode }) => [terminal, ballNode]),
     )
     for (const rail of rails) {
       const via = viaBranch({ delivery, rail })
@@ -195,25 +134,15 @@ export function powerDeliveryDeck({
       lines.push(...railLines({ rail, branch: via }))
     }
     probes.push(
-      ...chipProbes({ settings, bindings: rails, pairs: dieRailPairs(parsed) }),
+      ...chipProbes({
+        settings,
+        bindings: rails,
+        pairs: dieRailPairs(packageRails(model.metadata)),
+      }),
     )
-    let rewired = model
-    if (delivery.die !== undefined)
-      rewired = withDieDecoupling({ model, parsed, die: delivery.die })
-    const balls: RailBallCount[] = rails
-      .filter(({ ballCount }) => ballCount > 1)
-      .map(({ terminal, ballCount }) => ({ terminal, count: ballCount }))
-    if (balls.length > 0)
-      rewired = {
-        ...rewired,
-        source: withParallelRailBalls({ source: rewired.source, balls }),
-      }
-    models[modelIndex] = rewired
   }
   return {
-    models,
     railNodes,
-    components,
     lines,
     probes,
     evidence: { supplies, chips, bindings },

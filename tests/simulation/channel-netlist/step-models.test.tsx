@@ -58,7 +58,6 @@ test("uses the lowered timing while compiling one buffer per step", async () => 
   const [model] = output.value.models
   const [compiled] = assemble.mock.calls[0][0].models
   assert.deepEqual(Object.keys(model).sort(), [
-    "dieRailCapacitorNames",
     "metadata",
     "name",
     "source",
@@ -69,7 +68,6 @@ test("uses the lowered timing while compiling one buffer per step", async () => 
   assert.equal(model.name, "LVC1G04_DCK")
   assert.equal(model.sourceEvidence.sourceSha256, sha256(routedVisualIbis))
   assert.deepEqual(model.metadata, compiled.metadata)
-  assert.deepEqual(model.dieRailCapacitorNames, compiled.dieRailCapacitorNames)
   assert.deepEqual(model.warnings, compiled.warnings)
   assert.deepEqual(model.sourceEvidence, compiled.sourceEvidence)
   assert.equal(output.value.plan.startTimeSeconds, timing.start_time_ms / 1000)

@@ -38,6 +38,14 @@ import {
 import { generalDeclarations, modelRunDefinition } from "./declarations"
 import { fail } from "./diagnostics"
 import { electricalSources } from "./netlist"
+import {
+  type BoardRecords,
+  bufferPackageOptions,
+  type RailBoard,
+  type SupplyPlane,
+  supplyPlanes,
+} from "./power-delivery-rails"
+import type { PowerDeliveryNetwork } from "./power-delivery-types"
 import type { TraceContacts } from "./route-inputs"
 import type {
   CircuitNodes,
@@ -55,6 +63,7 @@ export interface ChannelNetlistInput {
   readonly modeling: Snapshot<SimulationModeling>
   readonly controls: Snapshot<Record<string, RunControls>>
   readonly ibisSources: Readonly<IbisSources>
+  readonly powerDelivery?: PowerDeliveryNetwork
   readonly artifactPrefix: string
 }
 
@@ -66,7 +75,6 @@ type ChannelBuffer = Pick<
   | "spicePinMapping"
   | "metadata"
   | "warnings"
-  | "dieRailCapacitorNames"
   | "sourceEvidence"
 >
 
@@ -85,12 +93,41 @@ export type ChannelNetlist = Pick<
     models: ChannelBuffer[]
   }>
 
+/** Board and supply lookups shared by every package conversion in this channel. */
+interface PackagePowerDelivery {
+  network: PowerDeliveryNetwork
+  netlist: RailBoard
+  db: BoardRecords
+  planes: SupplyPlane[]
+}
+
+/** Prepare electrical rail lookups only when a board power network was declared. */
+function packagePowerDelivery({
+  network,
+  circuit,
+  netlist,
+}: {
+  network: PowerDeliveryNetwork | undefined
+  circuit: CircuitJson
+  netlist: RailBoard
+}): PackagePowerDelivery | undefined {
+  if (network === undefined) return
+  const db = cju(circuit)
+  return {
+    network,
+    netlist,
+    db,
+    planes: supplyPlanes({ network, netlist, db }),
+  }
+}
+
 /** Validated experiment, electrical nodes and buffer sources for the current run. */
 interface ChannelNetlistState {
   plan: SimulationPlan
   nodes: CircuitNodes
   electricalLines: string[]
   supplyBindings: ElectricalSources["sourceBindings"]
+  delivery?: PackagePowerDelivery
   sources: Produced<ValidatedIbisSources>
   scope: ArtifactScope
 }
@@ -114,6 +151,7 @@ export class ChannelNetlistSolver extends BaseSolver {
         traceContacts: input.traceContacts,
         modeling: input.modeling,
         controls: input.controls,
+        powerDelivery: input.powerDelivery,
         artifactPrefix: input.artifactPrefix,
       }),
       ibisSources: captureIbisSources(input.ibisSources),
@@ -155,6 +193,14 @@ export class ChannelNetlistSolver extends BaseSolver {
       nodes,
       electricalLines: electrical.lines,
       supplyBindings: electrical.sourceBindings,
+      delivery: packagePowerDelivery({
+        network: this.input.powerDelivery,
+        circuit,
+        netlist: {
+          nodeMap: nodes.mapping,
+          supplyBindings: electrical.sourceBindings,
+        },
+      }),
       sources: validateIbisSources({ models: plan.models, ibisSources, scope }),
       scope,
     }
@@ -163,12 +209,21 @@ export class ChannelNetlistSolver extends BaseSolver {
   /** Compile the next model and publish the netlist after the last one. */
   override _step(): void {
     this.state ??= this.initialize()
-    const { plan, sources } = this.state
-    const model = plan.models[this.models.length]
+    const { plan, sources, delivery } = this.state
+    const modelIndex = this.models.length
+    const model = plan.models[modelIndex]
     const [[compiled]] = compileBuffers({
       validated: sources.value,
       plans: [{ ...plan, models: [model] }],
       define: modelRunDefinition,
+      resolvePackage: (converted) => {
+        if (delivery !== undefined)
+          return bufferPackageOptions({
+            ...delivery,
+            modelIndex,
+            model: converted,
+          })
+      },
     })
     this.models.push(compiled)
     this.stats = { models: this.models.length }
@@ -203,7 +258,6 @@ export class ChannelNetlistSolver extends BaseSolver {
             spicePinMapping,
             metadata,
             warnings,
-            dieRailCapacitorNames,
             sourceEvidence,
           }): ChannelBuffer => ({
             name,
@@ -211,7 +265,6 @@ export class ChannelNetlistSolver extends BaseSolver {
             spicePinMapping,
             metadata,
             warnings,
-            dieRailCapacitorNames,
             sourceEvidence,
           }),
         ),

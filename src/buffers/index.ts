@@ -5,6 +5,7 @@
 
 export {
   assertConverter,
+  type BufferPackageOptions,
   compileBuffers,
   ibisAssembly,
   validateIbisSources,
@@ -12,6 +13,7 @@ export {
 export {
   DIE_RAIL_CAPACITANCE_FARADS,
   DIE_RAIL_CAPACITANCE_WARNING,
+  type DieDecoupling,
   type DieRailPair,
   dieRailPairs,
   type PackageRails,
@@ -30,12 +32,6 @@ export {
   pinCapabilities,
   referenceVoltages,
 } from "./inspect"
-export {
-  type PackageRailBranch,
-  packageRailBranch,
-  type RailBallCount,
-  withParallelRailBalls,
-} from "./package-balls"
 export { captureIbisSources, loadModelSource, relativeFile } from "./source"
 export type {
   AssemblyEntry,

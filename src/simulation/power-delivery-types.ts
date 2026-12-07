@@ -1,3 +1,5 @@
+import type { DieDecoupling } from "../buffers"
+
 /** One group of identical decoupling capacitors, lumped at the plane. */
 export interface DecouplingCapacitorGroup {
   count: number
@@ -40,7 +42,7 @@ export interface ChipPowerDelivery {
    * series resistance. It replaces any assumed `DIE_RAIL_CAPACITANCE_FARADS`
    * capacitor while preserving the vendor package elements.
    */
-  die?: { capacitanceF: number; resistanceOhm: number }
+  die?: DieDecoupling
 }
 
 /**

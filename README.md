@@ -68,8 +68,10 @@ ball, spreading inductance per connected rail terminal and optional on-die
 decoupling. Explicit die decoupling replaces any assumed die capacitor and
 preserves the vendor package elements. Each physical rail port is bound once
 to its board supply or return. A package pin merged into another terminal
-shares that branch. The parallel-ball reduction for lossless or coupled
-packages is under review. Other parts on a supply net stay on the ideal
+shares that branch. The IBIS converter models the specified ball count for
+each connected physical rail pin. For a coupled matrix, one representative ball
+keeps the vendor coupling and the other balls are identical uncoupled copies.
+Other parts on a supply net stay on the ideal
 supply node. All component values come from the caller.
 
 `evidence.powerDelivery` records the resolved settings and rail bindings.
@@ -192,6 +194,7 @@ flowchart TD
   s1 --> s4["4. Allocate SPICE nodes and compile IBIS models with package-fed die rails into the channel netlist<br/><small>buffers, simulation</small>"]
   s2 --> s5["5. Assemble delay-bounded coupled ladders with via and oblique corrections into one deck<br/><small>simulation</small>"]
   pdn[/"Optional board power-delivery network<br/>(caller-supplied lumped values)"/] -->|"validates input and derived values"| s1
+  pdn -->|"sets ball counts and die capacitance"| s4
   pdn -->|"adds board PDN behind package rails"| s5
   s3 --> s5
   s4 --> s5
