@@ -40,7 +40,8 @@ test("physical pins on one board rail share a converter port and one current pro
   const driverPower = packageRails(driver.metadata).railPins.find(({ roles }) =>
     roles.includes("pullup"),
   )
-  assert.ok(driverPower && driverPower.roles.includes("powerClamp"))
+  assert.ok(driverPower)
+  assert.ok(driverPower.roles.includes("powerClamp"))
   const driverBranches = driverPower.physicalBranches
   assert.ok(driverBranches)
   assert.equal(driverBranches.length, 2)
@@ -64,7 +65,8 @@ test("physical pins on one board rail share a converter port and one current pro
   const receiverPower = packageRails(receiver.metadata).railPins.find(
     ({ roles }) => roles.includes("pullup"),
   )
-  assert.ok(receiverPower && receiverPower.roles.includes("powerClamp"))
+  assert.ok(receiverPower)
+  assert.ok(receiverPower.roles.includes("powerClamp"))
   assert.deepEqual(
     receiverPower.physicalBranches?.map(({ ballCount }) => ballCount),
     [1, 1],
