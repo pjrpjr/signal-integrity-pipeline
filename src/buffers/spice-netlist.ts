@@ -25,6 +25,8 @@ export interface SpiceElement {
   nodes: string[]
   /** The inductors a K element couples, or the voltage sources whose current controls an F or H element. */
   controls: string[]
+  /** Words between the output nodes and the control nodes, such as `poly(2)`; usually empty. */
+  form: string[]
   /** The subcircuit an X instance uses; empty for other elements. */
   subcircuit: string
   /** The words after the nodes, controls and subcircuit: value, function or parameters, verbatim. */
@@ -204,6 +206,7 @@ function instanceElement(card: SpiceCard): SpiceElement {
     name: words[0],
     letter: "X",
     nodes: words.slice(1, end - 1),
+    form: [],
     controls: [],
     subcircuit: words[end - 1],
     rest: words.slice(end),
@@ -244,6 +247,7 @@ function spiceElement({
       ...words.slice(1, 1 + outputs),
       ...words.slice(1 + outputs + layout.form, controlsStart),
     ],
+    form: words.slice(1 + outputs, 1 + outputs + layout.form),
     controls: words.slice(controlsStart, controlsEnd),
     subcircuit: "",
     rest,
@@ -358,6 +362,24 @@ export function parseSpiceNetlist(source: string): SpiceNetlist {
         card.words[0].toLowerCase() !== PARAMETER_CARD,
     ),
   }
+}
+
+/**
+ * The words of an element card in grammar order, so an edited element (for
+ * example with renamed nodes) can be written back as one SPICE line.
+ */
+export function spiceElementWords(element: SpiceElement): string[] {
+  const { name, nodes, form, controls, subcircuit, rest } = element
+  const outputs = Math.min(nodes.length, OUTPUT_NODE_COUNT)
+  if (element.letter === "X") return [name, ...nodes, subcircuit, ...rest]
+  return [
+    name,
+    ...nodes.slice(0, outputs),
+    ...form,
+    ...nodes.slice(outputs),
+    ...controls,
+    ...rest,
+  ]
 }
 
 /** SPICE names are case-insensitive. */
