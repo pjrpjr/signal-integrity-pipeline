@@ -66,9 +66,9 @@ the net, so a `VDDQ` supply referenced to `VSSQ` returns there. `chips` is
 keyed by component name, such as `U1`: power and ground ball counts, vias per
 ball, spreading inductance per connected rail terminal and optional on-die
 decoupling. Explicit die decoupling replaces any assumed die capacitor and
-preserves the vendor package elements. Physical pins on one board rail share
-a converter port, a board via connection, and a current measurement for power
-ports. The converter retains each pin's package branch and applies the ball count
+preserves the vendor package elements. Physical pins that share a board rail
+and a die rail use one converter port, one board via connection, and one
+current measurement for power ports. The converter retains each pin's package branch and applies the ball count
 per physical pin. For a coupled matrix, one representative ball keeps the vendor
 coupling and the other balls are identical uncoupled copies. The converter
 reduces parallel lossless branches exactly so ngspice can find the starting
@@ -193,7 +193,7 @@ flowchart TD
   s1 --> s2["2. Cut the scoped copper into straight sections over their reference planes<br/><small>board</small>"]
   s2 --> s3["3. Calculate each unique cross-section's coupled RLGC matrices<br/><small>rlgc</small>"]
   chips --> s4
-  s1 --> s4["4. Allocate SPICE nodes, group package pins on shared board rails, and compile IBIS models into the channel netlist<br/><small>buffers, simulation</small>"]
+  s1 --> s4["4. Allocate SPICE nodes, group package pins that share board and die nodes, and compile IBIS models into the channel netlist<br/><small>buffers, simulation</small>"]
   s2 --> s5["5. Assemble delay-bounded coupled ladders with via and oblique corrections into one deck<br/><small>simulation</small>"]
   pdn[/"Optional board power-delivery network<br/>(caller-supplied lumped values)"/] -->|"validates input and derived values"| s1
   pdn -->|"sets ball counts and die capacitance"| s4

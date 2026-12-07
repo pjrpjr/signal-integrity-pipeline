@@ -11,7 +11,7 @@ import {
 /** Each of the two physical power pins represents three balls. */
 const POWER_BALL_COUNT = 3
 
-test("physical pins on one board rail share a converter port and one current probe", async () => {
+test("physical pins between the same rails share a converter port and current probe", async () => {
   const { deck, probes, evidence } = await byteLaneDeck({
     coupledRails: true,
     sharedClamp: true,

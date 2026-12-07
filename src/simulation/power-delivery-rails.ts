@@ -131,29 +131,29 @@ export function chipSettings({
   return settings
 }
 
-/** Give physical rail pins on the same board node one converter port. */
+/** Share a converter port for physical pins that join the same board and die nodes. */
 export function withSharedBoardRailPorts({
   input,
+  metadata,
   nodeMap,
 }: {
   input: ModelRunDefinition
+  metadata: NetlistModel["metadata"]
   nodeMap: RailBoard["nodeMap"]
 }): ModelRunDefinition {
-  const { definition, run } = input
+  const { definition } = input
   const { pinMap, references } = definition
-  if (references === undefined) return input
-  const railPorts = new Set(
-    Object.values(references).flatMap((pins) => Object.values(pins)),
-  )
-  const portsByNode = new Map<SpiceNodeName, SourcePortId>()
+  const { railPins } = packageRails(metadata)
+  const portsByRail = new Map<string, SourcePortId>()
   const aliases = new Map<SourcePortId, SourcePortId>()
-  for (const port of Object.values(pinMap)) {
-    if (!railPorts.has(port) || Object.hasOwn(run.pinStates, port)) continue
-    const node = nodeMap[port]
-    if (node === undefined) continue
-    const canonical = portsByNode.get(node)
-    if (canonical === undefined) portsByNode.set(node, port)
-    else if (canonical !== port) aliases.set(port, canonical)
+  for (const { port, physicalPin, dieNode } of railPins) {
+    if (physicalPin === undefined) continue
+    const boardNode = nodeMap[port]
+    if (boardNode === undefined) continue
+    const rail = `${boardNode} ${dieNode}`
+    const canonical = portsByRail.get(rail)
+    if (canonical === undefined) portsByRail.set(rail, port)
+    else aliases.set(port, canonical)
   }
   if (aliases.size === 0) return input
   return {
@@ -167,7 +167,7 @@ export function withSharedBoardRailPorts({
         ]),
       ),
       references: Object.fromEntries(
-        Object.entries(references).map(([pin, roles]) => [
+        Object.entries(references ?? {}).map(([pin, roles]) => [
           pin,
           Object.fromEntries(
             Object.entries(roles).map(([role, port]) => [

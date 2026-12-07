@@ -216,11 +216,9 @@ export class ChannelNetlistSolver extends BaseSolver {
     const [[compiled]] = compileBuffers({
       validated: sources.value,
       plans: [{ ...plan, models: [model] }],
-      define: () =>
-        withSharedBoardRailPorts({
-          input: modelRunDefinition({ model, plan }),
-          nodeMap: nodes.mapping,
-        }),
+      define: modelRunDefinition,
+      mapPackagePorts: (input) =>
+        withSharedBoardRailPorts({ ...input, nodeMap: nodes.mapping }),
       resolvePackage: (converted) => {
         if (delivery !== undefined)
           return bufferPackageOptions({
