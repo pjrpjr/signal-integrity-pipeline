@@ -47,10 +47,12 @@ missing or invalid matrix definitions still fail.
 Vendor package R/L/C sits between every mapped pin and its die node, including
 mapped POWER and GND pins. Die power and ground reach the board rails only
 through those package branches, so outputs that switch together pull the die
-supply down and lift the die ground (simultaneous switching noise). Each die
-power and ground pair is joined by the summed IBIS C_comp of its buffers; IBIS 4.x
-gives no other on-die capacitance. Map at least one POWER and one GND pin per
-driver, or its die rails follow the board rails directly.
+supply down and lift the die ground (simultaneous switching noise). IBIS 4.x
+declares no on-die rail capacitance, so each die power and ground pair gets an
+assumed 100 pF capacitor (`DIE_RAIL_CAPACITANCE_FARADS`), stated in the assembly
+warnings; each pad's C_comp stays between the pad and its pulldown reference.
+Map at least one POWER and one GND pin per driver, or its die rails follow the
+board rails directly.
 
 The TSX examples use the pinned `@tscircuit/core` preview. Place transient
 simulations and eye diagrams directly under the board, including when it
@@ -72,8 +74,8 @@ same PRBS `pattern` and the same `seed`: all lanes then rise and fall together.
 Hold the other lanes with `pattern="0"` or `"1"`. Omitted seeds are spread by
 channel name, and so are aggressor PRBS seeds, so those lanes switch
 independently; `aggressorPattern="clock"` toggles every aggressor together.
-Because die rails are perfect, this pattern shows crosstalk only, not
-simultaneous switching noise on the supply.
+With package die rails, this pattern shows simultaneous switching noise on
+the die supply as well as crosstalk.
 
 ngspice must already be installed; `createNativeSolver({ tools: { ngspice } })`
 accepts an executable path. No package install or solver download happens during
