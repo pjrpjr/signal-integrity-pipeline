@@ -3,6 +3,7 @@ import { expect, test } from "bun:test"
 import assert from "node:assert/strict"
 import { createNativeSolver } from "../../../src/adapters"
 import { routeDisplayItems } from "../../../src/board"
+import { dieRailPairs, parseSpiceNetlist } from "../../../src/buffers"
 import { sha256 } from "../../../src/kernel"
 import { RoutedPipelineSolver } from "../../../src/pipeline"
 import {
@@ -44,13 +45,10 @@ function withDieRailProbes({
   assert.ok(driverIndex >= 0, "expected a driving IBIS instance")
   const driver = netlist.models[driverIndex]
   const [pin] = driver.metadata.pins
-  const buffer = driver.source
-    .split("\n")
-    .find((line) => line.startsWith("XBUF0 "))
-  assert.ok(buffer, "expected the first buffer in the driver instance")
-  // XBUF0 connects to the die pad, pullup, pulldown and then the other terminals.
-  const [, , pullup, pulldown] = buffer.split(" ")
-  assert.ok(pullup && pulldown)
+  // All eight buffers share one die power and die ground pair.
+  const [pair, ...others] = dieRailPairs(parseSpiceNetlist(driver.source))
+  assert.ok(pair !== undefined && others.length === 0)
+  const { power: pullup, ground: pulldown } = pair
   const rails = [
     { name: "Die power", terminal: pullup, port: pin.references.pullup },
     { name: "Die ground", terminal: pulldown, port: pin.references.pulldown },

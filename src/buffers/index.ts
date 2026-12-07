@@ -9,7 +9,12 @@ export {
   ibisAssembly,
   validateIbisSources,
 } from "./buffers"
-export { type DieRailPair, dieRailPairs } from "./die-rails"
+export {
+  componentSubcircuit,
+  DIE_RAIL_CAPACITANCE_FARADS,
+  type DieRailPair,
+  dieRailPairs,
+} from "./die-rails"
 export { edgeDurationSeconds } from "./edge-duration"
 export type {
   InspectedPin,
@@ -24,6 +29,16 @@ export {
   referenceVoltages,
 } from "./inspect"
 export { captureIbisSources, loadModelSource, relativeFile } from "./source"
+export {
+  parseSpiceNetlist,
+  type SpiceElement,
+  type SpiceElementLetter,
+  type SpiceNetlist,
+  type SpiceParameters,
+  type SpiceSubcircuit,
+  sameSpiceName,
+} from "./spice-netlist"
+export { spiceNumber } from "./spice-number"
 export type {
   AssemblyEntry,
   BufferModeling,

@@ -47,20 +47,12 @@ missing or invalid matrix definitions still fail.
 Vendor package R/L/C sits between every mapped pin and its die node, including
 mapped POWER and GND pins. Die power and ground reach the board rails only
 through those package branches, so outputs that switch together pull the die
-supply down and lift the die ground (simultaneous switching noise). Each die
-power and ground pair is joined by the summed IBIS C_comp of its buffers; IBIS 4.x
-gives no other on-die capacitance. Map at least one POWER and one GND pin per
-driver, or its die rails follow the board rails directly.
-The board rails behind those balls are ideal unless you pass `powerDelivery` to
-`RoutedPipelineSolver`: a lumped board power-delivery network (PDN) behind the
-package rail balls, with parallel power/ground ball counts (`balls`), ball vias,
-a plane pair (with optional ground-plane spreading inductance), decoupling
-capacitors with their series resistance (ESR) and series inductance (ESL), the
-regulator, and optional extra on-die decoupling on top of C_comp. Every value
-is supplied by the caller; none is extracted from the board yet. The capture
-then adds `PDN_DIE_POWER_<n>_<k>` and `PDN_DIE_GROUND_<n>_<k>` for each die
-rail pair of each driving chip and `PDN_POWER_CURRENT_<n>` (1 V per ampere) for
-each power ball.
+supply down and lift the die ground (simultaneous switching noise). IBIS 4.x
+declares no on-die rail capacitance, so each die power and ground pair gets an
+assumed 100 pF capacitor (`DIE_RAIL_CAPACITANCE_FARADS`), stated in the assembly
+warnings; each pad's C_comp stays between the pad and its pulldown reference.
+Map at least one POWER and one GND pin per driver, or its die rails follow the
+board rails directly.
 
 The TSX examples use the pinned `@tscircuit/core` preview. Place transient
 simulations and eye diagrams directly under the board, including when it
@@ -82,9 +74,8 @@ same PRBS `pattern` and the same `seed`: all lanes then rise and fall together.
 Hold the other lanes with `pattern="0"` or `"1"`. Omitted seeds are spread by
 channel name, and so are aggressor PRBS seeds, so those lanes switch
 independently; `aggressorPattern="clock"` toggles every aggressor together.
-On ideal rails this pattern shows crosstalk only; through the package and
-board power-delivery network it also maximizes simultaneous switching noise on
-the supply.
+With package die rails, this pattern shows simultaneous switching noise on
+the die supply as well as crosstalk.
 
 ngspice must already be installed; `createNativeSolver({ tools: { ngspice } })`
 accepts an executable path. No package install or solver download happens during
@@ -174,7 +165,6 @@ flowchart TD
   chips --> s4
   s1 --> s4["4. Allocate SPICE nodes and compile one IBIS model per step into the channel netlist<br/><small>buffers, simulation</small>"]
   s2 --> s5["5. Assemble delay-bounded coupled ladders with via and oblique corrections into one deck<br/><small>simulation</small>"]
-  pdn[/"Optional board power-delivery network<br/>(caller-supplied lumped values)"/] -->|"adds board PDN behind package rails"| s5
   s3 --> s5
   s4 --> s5
   s5 --> s6["6. Run one transient per channel simulation and admit only complete probe vectors<br/><small>simulation</small>"]

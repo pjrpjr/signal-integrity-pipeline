@@ -158,7 +158,7 @@ export function compileBuffers<
       )
       return {
         ...result,
-        source: withPackageDieRails(result.source),
+        ...withPackageDieRails(result),
         name: model.ibis_component_name,
         pipelineId: model.pipelineId,
         input,
