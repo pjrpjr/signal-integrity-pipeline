@@ -1,6 +1,6 @@
 {
   "name": "@tscircuit/signal-integrity-pipeline",
-  "version": "0.1.0",
+  "version": "0.1.24",
   "repository": {
     "type": "git",
     "url": "https://github.com/tscircuit/signal-integrity-pipeline.git"
@@ -93,7 +93,9 @@
     "circuit-json": ">=0.0.561",
     "react": "^19.0.0"
   },
-  "trustedDependencies": ["esbuild"],
+  "trustedDependencies": [
+    "esbuild"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "peerDependenciesMeta": {
