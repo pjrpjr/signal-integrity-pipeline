@@ -1,5 +1,4 @@
 import { type Matrix, symmetrize } from "../kernel"
-import { createPanelKernel } from "./cross-section-kernel"
 import {
   calculateReciprocityResidual,
   createZeroMatrix,
@@ -7,6 +6,7 @@ import {
   solveBoundarySystem,
 } from "./cross-section-matrix"
 import { buildRegionPanels } from "./cross-section-mesh"
+import { buildKernelMatrix } from "./cross-section-plane-matrix"
 import {
   type RegionMeshInput,
   VACUUM_PERMITTIVITY_F_PER_M,
@@ -34,7 +34,7 @@ export function calculateRegionField(mesh: RegionMeshInput): RegionField {
     !isVacuum &&
     region.dielectricLayers.some((layer) => layer.lossTangent > 0)
   const panels = buildRegionPanels(mesh)
-  const kernel = createPanelKernel({
+  const matrix = buildKernelMatrix({
     panels,
     planeSpacingMm: region.planeSpacingMm,
   })
@@ -43,16 +43,15 @@ export function calculateRegionField(mesh: RegionMeshInput): RegionField {
     Array.from({ length: size }, (_, j) => Number(panel.conductorIndex === j)),
   )
   const fields: Float64Array[] = []
-  const matrix = panels.map((targetPanel, i) => {
-    const row = Float64Array.from(panels, (_, j) => kernel(i, j))
-    if (targetPanel.conductorIndex >= 0) return row
+  for (const [i, targetPanel] of panels.entries()) {
+    if (targetPanel.conductorIndex >= 0) continue
+    const row = matrix[i]
     if (hasLoss) fields[i] = row.slice()
     for (let j = 0; j < panels.length; j++)
       row[j] =
         Number(i === j) -
         targetPanel.permittivityContrast * targetPanel.lengthMm * row[j]
-    return row
-  })
+  }
   const factors = factorBoundaryMatrix(matrix)
   const charge = solveBoundarySystem({ factors, rightHandSides })
   let lossCharge: Matrix = []

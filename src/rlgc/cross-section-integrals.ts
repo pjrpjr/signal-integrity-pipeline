@@ -61,10 +61,11 @@ export function evaluateParallelPanelIntegral({
   tangentZ: number
   isNormalField: boolean
 }): number {
-  if (isNormalField)
-    return (
-      tangentZ * evaluateLogDistanceIntegral({ x, y: v }) +
-      tangentX * evaluateNormalFieldDoubleIntegral({ x, y: v })
-    )
-  return -evaluateLogDistanceDoubleIntegral({ x, y: v })
+  if (!isNormalField) return -evaluateLogDistanceDoubleIntegral({ x, y: v })
+  let field = 0
+  if (tangentZ !== 0)
+    field = tangentZ * evaluateLogDistanceIntegral({ x, y: v })
+  if (tangentX !== 0)
+    field += tangentX * evaluateNormalFieldDoubleIntegral({ x, y: v })
+  return field
 }
